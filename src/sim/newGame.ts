@@ -1,5 +1,6 @@
 import type { GameConfig } from './config'
 import { qualityCostMult } from './config/industries'
+import { emptyFlows } from './types'
 import type { Branch, Competitor, CompetitorStrategy, DeptId, GameDate, GameState, IndustryId, Vnd } from './types'
 import { createRng, type Rng } from './rng'
 import { getRuleSet } from './rules/rules'
@@ -114,6 +115,8 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
     legalForm: 'household',
     pendingLegalForm: null,
     cash: ind.startingCash - ind.setupCost - branch.stockValue,
+    cashMonthStart: ind.startingCash - ind.setupCost - branch.stockValue,
+    monthFlows: emptyFlows(),
     awareness: cfg.awareness.start,
     depts: cfg.departments.filter(d => d.unlockedAtStart).map(d => d.id),
     capacityLeft: 0,

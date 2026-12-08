@@ -211,6 +211,19 @@ export type ActionResult =
   | { ok: true; state: GameState }
   | { ok: false; reason: ActionError; message: string }
 
+export interface MonthFlows {
+  /** Chi phí đã trả tiền ngay trong tháng (lựa chọn của việc, mở phòng ban...). */
+  spend: Vnd
+  /** Tiền chi không tính vào chi phí: nhập hàng, mở chi nhánh. */
+  capex: Vnd
+  collected: Vnd
+  discounts: Vnd
+  loanIn: Vnd
+  repaid: Vnd
+}
+
+export const emptyFlows = (): MonthFlows => ({ spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0 })
+
 export interface GameState {
   version: 1
   seed: number
@@ -224,6 +237,8 @@ export interface GameState {
   legalForm: LegalForm
   pendingLegalForm: { to: LegalForm; effectiveTurn: number } | null
   cash: Vnd
+  cashMonthStart: Vnd
+  monthFlows: MonthFlows
   awareness: number
   depts: DeptId[]
   capacityLeft: number
