@@ -172,3 +172,8 @@ tr.group th { padding-top: 12px; color: var(--ink); }
 .action { display: flex; flex-direction: column; gap: 2px; }
 .action .btn { text-align: left; }
 .action .reason { font-size: .8rem; }
+
+/* Lưu ván */
+.save-menu textarea, textarea.code { width: 100%; font: .8rem/1.4 ui-monospace, monospace; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+label.grow { flex: 1; min-width: 240px; }
+.app > .notice { margin: 8px 0; }
