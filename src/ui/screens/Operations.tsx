@@ -3,6 +3,9 @@ import type { ActionResult, GameState, PlayerAction } from '../../sim/types'
 import type { GameConfig } from '../../sim/config'
 import { canApply, loanLimit, loanPolicy } from '../../sim/actions'
 import { formatVnd } from '../format'
+import { legalFormNote, ruleNote } from '../../sim/legal'
+import { rulesOf } from '../../sim/rules/rules'
+import { RuleNote } from '../components/RuleNote'
 
 type Act = (a: PlayerAction) => ActionResult
 
@@ -65,7 +68,7 @@ export function Operations({ state, cfg, act }: { state: GameState; cfg: GameCon
 
       <section className="panel">
         <h2>Mở rộng</h2>
-        <p className="muted small">Mở chi nhánh tốn {formatVnd(ind.branchCost)}{state.legalForm === 'household' ? `; hộ kinh doanh mở tối đa ${cfg.legalForms.householdMaxBranches} điểm bán` : ''}.</p>
+        <p className="muted small">Mở chi nhánh tốn {formatVnd(ind.branchCost)}{state.legalForm === 'household' ? `; hộ kinh doanh mở tối đa ${cfg.legalForms.householdMaxBranches} điểm bán (quy ước của game, không phải quy định pháp luật)` : ''}.</p>
         <div className="action-grid">
           {cfg.regions.map(r => (
             <ActionButton key={r.id} state={state} cfg={cfg} act={act} onDone={setMsg} action={{ kind: 'openBranch', regionId: r.id }} label={`Mở chi nhánh ở ${r.name}`} />
@@ -86,10 +89,9 @@ export function Operations({ state, cfg, act }: { state: GameState; cfg: GameCon
         {state.legalForm === 'household' && !state.pendingLegalForm && cfg.legalForms.allowedConversions.map(to => (
           <ActionButton key={to} state={state} cfg={cfg} act={act} onDone={setMsg} action={{ kind: 'convertLegalForm', to }} label={`Chuyển sang ${cfg.legalFormNames[to]} · ${formatVnd(cfg.legalForms.conversionCost)}`} />
         ))}
-        <p className="rule-note unverified">
-          Công ty vay được nhiều hơn và mở không giới hạn chi nhánh, nhưng tốn {formatVnd(cfg.legalForms.companyAccountingMonthly)}/tháng kế toán và nộp thuế thu nhập doanh nghiệp.
-          {' '}Nguồn: <a href={cfg.legalForms.source.url} target="_blank" rel="noopener noreferrer">{cfg.legalForms.source.title}</a>
-        </p>
+        <p className="small">Công ty vay được nhiều hơn và mở không giới hạn chi nhánh, nhưng tốn {formatVnd(cfg.legalForms.companyAccountingMonthly)}/tháng kế toán và nộp thuế thu nhập doanh nghiệp.</p>
+        <RuleNote note={legalFormNote(cfg)} />
+        <RuleNote note={ruleNote('company.cit_rate', rulesOf(state))} />
       </section>
     </div>
   )

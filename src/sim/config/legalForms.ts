@@ -15,14 +15,14 @@ export const legalForms: {
   conversionWaitMonths: number
   companyAccountingMonthly: Vnd
   householdMaxBranches: number
-  source: { title: string; url: string }
+  source: { title: string; url: string; article: string; effectiveFrom: string; verified: boolean }
 } = {
   allowedConversions: ['llc_single'],
   conversionCost: 10_000_000,
   conversionWaitMonths: 1,
   companyAccountingMonthly: 5_000_000,
   householdMaxBranches: 3,
-  source: { title: 'Phân biệt các loại hình doanh nghiệp theo Luật Doanh nghiệp 2020 (MISA AMIS)', url: 'https://amis.misa.vn/219367/phan-biet-cac-loai-hinh-doanh-nghiep/' },
+  source: { title: 'Phân biệt các loại hình doanh nghiệp theo Luật Doanh nghiệp 2020 (MISA AMIS)', url: 'https://amis.misa.vn/219367/phan-biet-cac-loai-hinh-doanh-nghiep/', article: 'Luật Doanh nghiệp 2020 (Luật số 59/2020/QH14), các loại hình doanh nghiệp', effectiveFrom: '2021-01-01', verified: false },
 }
 
 export const fines = {

@@ -123,7 +123,7 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
   const hq = emptyStatement()
   const f = s0.monthFlows
   // Các khoản đã chi, thu trong tháng (tiền mặt đã thay đổi lúc thực hiện).
-  hq.opex += f.spend + f.discounts
+  hq.opex += f.spend + f.discounts + f.lateInterest
   hq.cashOut += f.spend + f.capex + f.repaid + f.discounts
   hq.cashIn += f.collected + f.loanIn
   // Chi phí phòng ban mở thêm và kế toán của công ty.

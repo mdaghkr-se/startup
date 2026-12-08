@@ -3,7 +3,7 @@ import { serialize, deserialize } from '../sim/save'
 import type { LoadResult, SaveBackend, SaveResult } from './types'
 
 export const SAVE_KEY = 'start-up.save.v1'
-const NO_STORAGE = 'Trình duyệt không cho lưu dữ liệu trên trang này'
+export const NO_STORAGE = 'Trình duyệt không cho lưu dữ liệu trên trang này'
 
 /** localStorage có thể không tồn tại hoặc ném lỗi (chế độ riêng tư, iframe bị chặn, hết dung lượng). Mọi lỗi đều được bắt. */
 function store(): Storage | null {

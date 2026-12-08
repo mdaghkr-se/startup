@@ -3,7 +3,7 @@ import type { Branch, Effect, GameState } from './types'
 import { currentDate } from './types'
 import { mulPct, mulReal } from './money'
 import { unitCostAt } from './newGame'
-import { getRuleSetById } from './rules/rules'
+import { rulesOf } from './rules/rules'
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
 
@@ -14,7 +14,7 @@ function mapBranches(s: GameState, branchId: string | null, f: (b: Branch) => Br
 /** Doanh thu mà từ đó hộ kinh doanh phải dùng hóa đơn điện tử. */
 export function einvoiceRequired(s: GameState): boolean {
   if (s.legalForm !== 'household') return true
-  const thr = getRuleSetById(s.ruleSetId).get('household.einvoice_above').value as number
+  const thr = rulesOf(s).get('household.einvoice_above').value as number
   const lastYear = s.history.filter(h => h.date.year === currentDate(s).year - 1).reduce((a, h) => a + h.total.revenue, 0)
   return s.ytdRevenue > thr || lastYear > thr
 }

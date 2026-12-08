@@ -10,10 +10,11 @@ import { formatVnd } from '../format'
  * vì một doanh nghiệp có lãi vẫn có thể hết tiền.
  */
 export function Reports({ state, cfg }: { state: GameState; cfg: GameConfig }) {
-  const [idx, setIdx] = useState(state.history.length - 1)
+  // null = luôn theo tháng mới nhất; chỉ cố định khi người chơi tự chọn một tháng.
+  const [idx, setIdx] = useState<number | null>(null)
   const [openComp, setOpenComp] = useState<string | null>(null)
   if (state.history.length === 0) return <section className="panel"><h2>Báo cáo tài chính</h2><p className="muted">Chưa có báo cáo. Báo cáo đầu tiên có sau khi kết thúc tháng đầu.</p></section>
-  const i = Math.min(Math.max(idx, 0), state.history.length - 1)
+  const i = idx === null ? state.history.length - 1 : Math.min(Math.max(idx, 0), state.history.length - 1)
   const rec = state.history[i]
   const branchName = (id: string) => id === 'hq' ? 'Trụ sở' : state.branches.find(b => b.id === id)?.name ?? id
   const rows = Object.entries(rec.byBranch).sort(([a], [b]) => (a === 'hq' ? 1 : 0) - (b === 'hq' ? 1 : 0))
@@ -24,7 +25,7 @@ export function Reports({ state, cfg }: { state: GameState; cfg: GameConfig }) {
         <div className="panel-head">
           <h2>Báo cáo {dateLabel(rec.date)}</h2>
           <label>Tháng
-            <select value={i} onChange={e => setIdx(Number(e.target.value))}>
+            <select value={i} onChange={e => { const v = Number(e.target.value); setIdx(v === state.history.length - 1 ? null : v) }}>
               {state.history.map((h, k) => <option key={k} value={k}>{dateLabel(h.date)}</option>)}
             </select>
           </label>
@@ -48,7 +49,7 @@ export function Reports({ state, cfg }: { state: GameState; cfg: GameConfig }) {
             <dt>Hàng tồn kho</dt><dd>{formatVnd(rec.inventory)}</dd>
             <dt>Công nợ phải thu</dt><dd>{formatVnd(rec.receivables)}</dd>
             <dt>Dư nợ vay</dt><dd>{formatVnd(rec.debt)}</dd>
-            <dt>Tiền phạt</dt><dd>{formatVnd(rec.penalties)}</dd>
+            <dt>Tiền phạt</dt><dd>{formatVnd(rec.penalties)} <span className="muted small">(số của game, không phải mức phạt theo pháp luật)</span></dd>
             <dt>Khách</dt><dd>{rec.customers.toLocaleString('vi-VN')} ({Math.round(rec.customerShare * 100)}% thị phần khu vực)</dd>
           </dl>
         </div>

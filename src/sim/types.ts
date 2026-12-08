@@ -1,3 +1,4 @@
+import type { RuleRecord } from './rules/rules'
 import type { Vnd } from './money'
 export type { Vnd } from './money'
 
@@ -223,12 +224,14 @@ export interface MonthFlows {
   discounts: Vnd
   loanIn: Vnd
   repaid: Vnd
+  /** Tiền chậm nộp thuế phát sinh trong tháng: chi phí, chưa chi tiền. */
+  lateInterest: Vnd
 }
 
-export const emptyFlows = (): MonthFlows => ({ spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0 })
+export const emptyFlows = (): MonthFlows => ({ spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0, lateInterest: 0 })
 
 export interface GameState {
-  version: 1
+  version: 2
   seed: number
   rngState: number
   nextId: number
@@ -237,6 +240,8 @@ export interface GameState {
   turn: number
   startDate: GameDate
   ruleSetId: string
+  /** Bộ quy định chốt lúc tạo ván (bản chép, không đổi khi dữ liệu luật được cập nhật). */
+  rules: RuleRecord[]
   legalForm: LegalForm
   pendingLegalForm: { to: LegalForm; effectiveTurn: number } | null
   cash: Vnd

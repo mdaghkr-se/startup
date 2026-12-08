@@ -1,6 +1,9 @@
 import type { GameState } from '../../sim/types'
 import type { GameConfig } from '../../sim/config'
 import { formatVnd, shortVnd } from '../format'
+import { ruleNote } from '../../sim/legal'
+import { rulesOf } from '../../sim/rules/rules'
+import { RuleNote } from '../components/RuleNote'
 
 /** Bảng bên phải khi chưa chọn phòng: sự kiện của tháng, việc đang chờ, khoản sắp đến hạn. */
 export function MonthPanel({ state, cfg }: { state: GameState; cfg: GameConfig }) {
@@ -22,6 +25,7 @@ export function MonthPanel({ state, cfg }: { state: GameState; cfg: GameConfig }
         <dt>Dư nợ vay</dt><dd>{formatVnd(debt)}</dd>
         <dt>Độ nhận biết thương hiệu</dt><dd>{state.awareness}/100</dd>
       </dl>
+      <RuleNote note={ruleNote(state.legalForm === 'household' ? 'household.vat_pit_threshold' : 'company.cit_rate', rulesOf(state))} />
       <h3>Chi nhánh</h3>
       <ul className="branches">
         {state.branches.map(b => {

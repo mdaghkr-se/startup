@@ -13,6 +13,7 @@ export function applyLegalDeadlines(s: GameState, cfg: GameConfig, _rules: RuleS
   const f = cfg.fines
   let pendingFines = [...s.pendingFines]
   let violations = [...s.violations]
+  let accrued = 0
   const taxes = s.taxes.map(x => {
     let y = x
     if (!y.filed && !y.lateFined && y.fileByTurn <= t) {
@@ -21,7 +22,11 @@ export function applyLegalDeadlines(s: GameState, cfg: GameConfig, _rules: RuleS
       y = { ...y, lateFined: true }
     }
     const owed = y.amount - y.paid
-    if (y.fileByTurn < t && owed > 0) y = { ...y, lateInterest: y.lateInterest + mulPct(owed, f.lateInterestBpPerMonth) }
+    if (y.fileByTurn < t && owed > 0) {
+      const add = mulPct(owed, f.lateInterestBpPerMonth)
+      accrued += add
+      y = { ...y, lateInterest: y.lateInterest + add }
+    }
     return y
   })
   let branches = s.branches
@@ -37,7 +42,9 @@ export function applyLegalDeadlines(s: GameState, cfg: GameConfig, _rules: RuleS
   }
   let legal: Pick<GameState, 'legalForm' | 'pendingLegalForm'> = { legalForm: s.legalForm, pendingLegalForm: s.pendingLegalForm }
   if (s.pendingLegalForm && s.pendingLegalForm.effectiveTurn <= t) legal = { legalForm: s.pendingLegalForm.to, pendingLegalForm: null }
-  return { ...s, ...legal, taxes, pendingFines, violations, branches }
+  // Tiền chậm nộp được ghi vào chi phí ngay tháng phát sinh; tiền mặt chi ra khi nộp thuế.
+  const monthFlows = { ...s.monthFlows, lateInterest: s.monthFlows.lateInterest + accrued }
+  return { ...s, ...legal, taxes, pendingFines, violations, branches, monthFlows }
 }
 
 export function conversionCheck(s: GameState, to: LegalForm, cfg: GameConfig): string | null {
@@ -59,14 +66,18 @@ export function convertLegalForm(s: GameState, to: LegalForm, cfg: GameConfig): 
 
 export interface RuleNote { text: string; source: string; url: string; effectiveFrom: string; verified: boolean }
 
+/** Ghi chú nguồn cho phần hình thức pháp lý (không thuộc bộ luật thuế). */
+export function legalFormNote(cfg: GameConfig): RuleNote {
+  const r = cfg.legalForms.source
+  return noteText(r.article, r.effectiveFrom, r.verified, r.title, r.url)
+}
+
+function noteText(article: string, effectiveFrom: string, verified: boolean, source: string, url: string): RuleNote {
+  const [y, m, d] = effectiveFrom.split('-')
+  return { text: `${article}. Áp dụng từ ${Number(d)}/${Number(m)}/${y}.${verified ? '' : ' Chưa đối chiếu văn bản gốc.'}`, source, url, effectiveFrom, verified }
+}
+
 export function ruleNote(key: RuleKey, rules: RuleSet): RuleNote {
   const r = rules.get(key)
-  const [y, m, d] = r.effectiveFrom.split('-')
-  return {
-    text: `${r.source.article}. Áp dụng từ ${Number(d)}/${Number(m)}/${y}.${r.verified ? '' : ' Chưa đối chiếu văn bản gốc.'}`,
-    source: r.source.title,
-    url: r.source.url,
-    effectiveFrom: r.effectiveFrom,
-    verified: r.verified,
-  }
+  return noteText(r.source.article, r.effectiveFrom, r.verified, r.source.title, r.source.url)
 }

@@ -33,6 +33,8 @@ export interface RuleRecord {
 export interface RuleSet {
   id: string
   asOf: GameDate
+  /** Các bản ghi đã chọn, mỗi khóa một bản. Được chép vào GameState để chốt luật lúc tạo ván. */
+  records: RuleRecord[]
   get(key: RuleKey): RuleRecord
 }
 
@@ -54,16 +56,30 @@ export function getRuleSet(date: GameDate, records: RuleRecord[] = RULE_RECORDS)
     if (!cur || r.effectiveFrom > cur.effectiveFrom) chosen.set(r.key, r)
   }
   if (chosen.size === 0) throw new Error('RuleSetMissing')
+  return ruleSetFromRecords(`vn@${date.year}-${pad(date.month)}`, date, [...chosen.values()])
+}
+
+export function ruleSetFromRecords(id: string, asOf: GameDate, records: RuleRecord[]): RuleSet {
+  const byKey = new Map(records.map(r => [r.key, r] as const))
   return {
-    id: `vn@${date.year}-${pad(date.month)}`,
-    asOf: date,
+    id,
+    asOf,
+    records,
     get(key) {
-      const r = chosen.get(key)
+      const r = byKey.get(key)
       if (!r) throw new Error(`RuleMissing: ${key}`)
       return r
     },
   }
 }
+
+/** Bộ luật của một ván: dựng từ các bản ghi đã chốt trong state, không đọc lại dữ liệu luật đang phát hành. */
+export function rulesOf(s: { ruleSetId: string; rules: RuleRecord[] }): RuleSet {
+  const m = /^vn@(\d{4})-(\d{2})$/.exec(s.ruleSetId)
+  return ruleSetFromRecords(s.ruleSetId, m ? { year: Number(m[1]), month: Number(m[2]) } : { year: 0, month: 1 }, s.rules)
+}
+
+export const ALL_RULE_KEYS: RuleKey[] = [...new Set(RULE_RECORDS.map(r => r.key))]
 
 export function getRuleSetById(id: string): RuleSet {
   const m = /^vn@(\d{4})-(\d{2})$/.exec(id)

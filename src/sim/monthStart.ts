@@ -4,7 +4,7 @@ import type { GameState, Task } from './types'
 import { currentDate, emptyFlows } from './types'
 import { rngFromState, type Rng } from './rng'
 import { applyEffects, einvoiceRequired } from './effects'
-import { getRuleSetById } from './rules/rules'
+import { rulesOf } from './rules/rules'
 
 export function capacityFor(s: GameState, cfg: GameConfig): number {
   const start = cfg.departments.filter(d => d.unlockedAtStart).length
@@ -30,7 +30,9 @@ function makeTask(s: GameState, tpl: TaskTemplate, branchId: string | null, dueT
     id, templateId: tpl.id, dept: tpl.dept,
     title: branch && s.branches.length > 1 ? `${tpl.title} (${branch.name})` : tpl.title,
     icon: tpl.icon, branchId, createdTurn: s.turn, dueTurn: dueTurn ?? s.turn + tpl.dueIn,
-    cost: tpl.cost, choices: tpl.choices, expire: tpl.expire, carriedOver: false, ruleKey: tpl.ruleKey,
+    cost: tpl.cost, choices: tpl.choices, expire: tpl.expire, carriedOver: false,
+    // Kê khai thuế của công ty dẫn nguồn luật thuế doanh nghiệp, không dẫn quy định của hộ kinh doanh.
+    ruleKey: tpl.id === 'tax_filing' && s.legalForm !== 'household' ? 'company.cit_rate' : tpl.ruleKey,
   }
   return [task, { ...s, nextId: s.nextId + 1, lastTaskTurn: { ...s.lastTaskTurn, [`${tpl.id}:${branchId ?? ''}`]: s.turn } }]
 }
@@ -52,7 +54,7 @@ function systemTasks(s: GameState, cfg: GameConfig): GameState {
     const tax = s.taxes.filter(x => !x.filed)[i]
     out = addTask(out, tpl('tax_filing'), null, Math.max(s.turn, tax.fileByTurn))
   }
-  const rules = getRuleSetById(s.ruleSetId)
+  const rules = rulesOf(s)
   const date = currentDate(s)
   if (s.legalForm === 'household' && s.turn > 0 && date.month === (rules.get('household.revenue_notice_month').value as number)
       && (s.revenueNotifiedYear ?? 0) < date.year - 1 && !open('revenue_notice')) {

@@ -4,7 +4,7 @@ import { addMonths, dateLabel } from '../../sim/types'
 import type { GameConfig } from '../../sim/config'
 import { canApply, MESSAGES } from '../../sim/actions'
 import { ruleNote } from '../../sim/legal'
-import { getRuleSetById, type RuleKey } from '../../sim/rules/rules'
+import { rulesOf, type RuleKey } from '../../sim/rules/rules'
 import { RuleNote } from '../components/RuleNote'
 import { Icon } from '../icons'
 import { formatVnd } from '../format'
@@ -39,7 +39,7 @@ export function DeptTasks({ state, cfg, dept, act, onClose }: { state: GameState
 function TaskItem({ t, state, cfg, onResolve }: { t: Task; state: GameState; cfg: GameConfig; onResolve(choiceId: string): void }) {
   const noCapacity = t.cost > state.capacityLeft
   const branch = t.branchId ? state.branches.find(b => b.id === t.branchId) : null
-  const note = t.ruleKey ? ruleNote(t.ruleKey as RuleKey, getRuleSetById(state.ruleSetId)) : null
+  const note = t.ruleKey ? ruleNote(t.ruleKey as RuleKey, rulesOf(state)) : null
   const checks = t.choices.map(c => canApply(state, { kind: 'resolveTask', taskId: t.id, choiceId: c.id }, cfg))
   const cashBlocked = checks.some(c => !c.ok && c.reason === 'not_enough_cash')
   return (

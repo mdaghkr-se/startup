@@ -6,7 +6,7 @@ import { applyLegalDeadlines } from './legal'
 import { settleMonth } from './settlement'
 import { stepCompetitors } from './competitors'
 import { checkStatus } from './endings'
-import { getRuleSetById } from './rules/rules'
+import { rulesOf } from './rules/rules'
 
 export function newGame(o: NewGameOptions, cfg: GameConfig): GameState {
   return startMonth(createGame(o, cfg), cfg)
@@ -18,7 +18,7 @@ export function newGame(o: NewGameOptions, cfg: GameConfig): GameState {
  */
 export function endTurn(s: GameState, cfg: GameConfig): GameState {
   if (s.status.kind !== 'playing') return s
-  const rules = getRuleSetById(s.ruleSetId)
+  const rules = rulesOf(s)
   let n = applyLegalDeadlines(s, cfg, rules)
   n = settleMonth(n, cfg, rules)
   n = stepCompetitors(n, cfg)

@@ -9,6 +9,8 @@ import type { SaveBackend, SaveResult } from '../storage/types'
 export interface GameApi {
   state: GameState | null
   saveStatus: SaveResult | null
+  /** Lỗi khi kết thúc tháng (dữ liệu ván hỏng); ván giữ nguyên. */
+  turnError: string | null
   dispatch(a: PlayerAction): ActionResult
   endTurn(): void
   newGame(o: NewGameOptions): void
@@ -20,6 +22,7 @@ export interface GameApi {
 export function useGame(cfg: GameConfig, initial: GameState | null, storage: SaveBackend | null): GameApi {
   const [state, setState] = useState<GameState | null>(initial)
   const [saveStatus, setSaveStatus] = useState<SaveResult | null>(null)
+  const [turnError, setTurnError] = useState<string | null>(null)
   const persist = useCallback((s: GameState) => { if (storage) setSaveStatus(storage.save(s)) }, [storage])
   const dispatch = useCallback((a: PlayerAction): ActionResult => {
     if (!state) return { ok: false, reason: 'unknown_target', message: 'Chưa có ván chơi' }
@@ -29,7 +32,12 @@ export function useGame(cfg: GameConfig, initial: GameState | null, storage: Sav
   }, [state, cfg])
   const endTurn = useCallback(() => {
     if (!state) return
-    const n = simEndTurn(state, cfg)
+    let n: GameState
+    try { n = simEndTurn(state, cfg) } catch {
+      setTurnError('Không kết thúc được tháng: dữ liệu ván chơi bị hỏng. Hãy bắt đầu ván mới hoặc nhập một file lưu khác.')
+      return
+    }
+    setTurnError(null)
     setState(n)
     persist(n)
   }, [state, cfg, persist])
@@ -40,5 +48,5 @@ export function useGame(cfg: GameConfig, initial: GameState | null, storage: Sav
   }, [cfg, persist])
   const load = useCallback((s: GameState) => { setState(s); persist(s) }, [persist])
   const quit = useCallback(() => { setState(null); storage?.clear() }, [storage])
-  return { state, saveStatus, dispatch, endTurn, newGame, load, quit }
+  return { state, saveStatus, turnError, dispatch, endTurn, newGame, load, quit }
 }

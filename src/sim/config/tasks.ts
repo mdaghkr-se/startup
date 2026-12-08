@@ -72,7 +72,7 @@ export const taskTemplates: TaskTemplate[] = [
   { id: 'tax_filing', dept: 'legal', title: 'Kê khai thuế', icon: 'receipt', system: true, needsBranch: false, cost: 2, dueIn: 1, weight: 0, ruleKey: 'household.filing_months',
     choices: [
       { id: 'self', label: 'Tự kê khai', cashCost: 0, effects: [{ kind: 'taxFiled' }] },
-      { id: 'service', label: 'Thuê dịch vụ kế toán (tốn ít sức xử lý hơn)', cashCost: 2_000_000, effects: [{ kind: 'taxFiled' }] },
+      { id: 'service', label: 'Thuê dịch vụ kế toán', cashCost: 2_000_000, effects: [{ kind: 'taxFiled' }] },
     ], expire: [] },
   { id: 'revenue_notice', dept: 'legal', title: 'Thông báo doanh thu năm', icon: 'clipboard-list', system: true, needsBranch: false, cost: 1, dueIn: 1, weight: 0, ruleKey: 'household.revenue_notice_month',
     choices: [{ id: 'do', label: 'Gửi thông báo doanh thu', cashCost: 0, effects: [{ kind: 'revenueNotified' }] }],

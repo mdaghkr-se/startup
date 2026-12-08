@@ -1,11 +1,25 @@
 import type { GameState } from './types'
-import { getRuleSetById } from './rules/rules'
+import { getRuleSetById, ALL_RULE_KEYS, type RuleRecord } from './rules/rules'
+import { defaultConfig, type GameConfig } from './config'
+import { endTurn } from './turn'
 
 export const SAVE_APP = 'start-up'
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 
-/** Chuyển đổi file lưu cũ: khóa là phiên bản nguồn, trả về dữ liệu của phiên bản kế tiếp. */
-export const migrations: Record<number, (old: unknown) => unknown> = {}
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const isInt = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x)
+const isNum = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
+const isStr = (x: unknown) => typeof x === 'string'
+
+/** Chuyển đổi file lưu cũ: khóa là phiên bản nguồn, trả về dữ liệu ván của phiên bản kế tiếp. */
+export const migrations: Record<number, (old: unknown) => unknown> = {
+  // v1 → v2: chép bộ luật áp dụng lúc tạo ván vào state; thêm khoản tiền chậm nộp trong tháng.
+  1: old => {
+    if (!isObj(old) || !isStr(old.ruleSetId)) throw new Error('missing ruleSetId')
+    const flows = isObj(old.monthFlows) ? old.monthFlows : {}
+    return { ...old, version: 2, rules: getRuleSetById(old.ruleSetId as string).records, monthFlows: { ...flows, lateInterest: 0 } }
+  },
+}
 
 export function serialize(s: GameState): string {
   return JSON.stringify({ app: SAVE_APP, version: SAVE_VERSION, savedAt: new Date().toISOString(), state: s })
@@ -14,37 +28,115 @@ export function serialize(s: GameState): string {
 type R = { ok: true; state: GameState } | { ok: false; message: string }
 const bad = (message: string): R => ({ ok: false, message })
 
-const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
-const isInt = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x)
+const MONEY_FIELDS = ['cash', 'cashMonthStart', 'ytdRevenue', 'turn', 'nextId', 'capacityLeft', 'rngState', 'awareness', 'seed', 'supplierCreditUntil', 'receivableDelay'] as const
+const ARRAY_FIELDS = ['branches', 'loans', 'receivables', 'payables', 'taxes', 'tasks', 'modifiers', 'competitors', 'decisions', 'history', 'depts', 'violations', 'pendingFines', 'monthEvents', 'rules'] as const
+const BRANCH_INTS = ['price', 'rent', 'wage', 'utilities', 'stockUnits', 'stockValue', 'restockTarget', 'staff', 'quality', 'qualityStreak', 'openedTurn'] as const
+const STATEMENT_KEYS = ['revenue', 'cogs', 'opex', 'interest', 'taxExpense', 'profit', 'cashIn', 'cashOut', 'netCash'] as const
+const FLOW_KEYS = ['spend', 'capex', 'collected', 'discounts', 'loanIn', 'repaid', 'lateInterest'] as const
+const LEGAL_FORMS = ['household', 'sole_proprietorship', 'llc_single', 'llc_multi', 'joint_stock', 'partnership']
+const MODIFIER_KINDS = ['cogsPct', 'demandPct', 'competitorBoost']
 
-const MONEY_FIELDS = ['cash', 'cashMonthStart', 'ytdRevenue', 'turn', 'nextId', 'capacityLeft', 'rngState', 'awareness'] as const
-const ARRAY_FIELDS = ['branches', 'loans', 'receivables', 'payables', 'taxes', 'tasks', 'modifiers', 'competitors', 'decisions', 'history', 'depts', 'violations', 'pendingFines', 'monthEvents'] as const
-const BRANCH_INTS = ['price', 'rent', 'wage', 'utilities', 'stockUnits', 'stockValue', 'restockTarget', 'staff', 'quality'] as const
+const isStatement = (x: unknown) => isObj(x) && STATEMENT_KEYS.every(k => isInt(x[k]))
+const isDate = (x: unknown) => isObj(x) && isInt(x.year) && isInt(x.month) && (x.month as number) >= 1 && (x.month as number) <= 12
+const all = (xs: unknown, ok: (x: unknown) => boolean) => Array.isArray(xs) && xs.every(ok)
 
-function validate(st: unknown): string | null {
+/** Kiểm tra sâu: mọi trường mà mô phỏng và giao diện đọc tới đều đúng kiểu và nằm trong miền giá trị hợp lệ. */
+function validate(st: unknown, cfg: GameConfig): string | null {
   if (!isObj(st)) return 'Thiếu dữ liệu ván chơi'
-  if (st.version !== 1) return 'Phiên bản dữ liệu ván chơi không hợp lệ'
+  if (st.version !== 2) return 'Phiên bản dữ liệu ván chơi không hợp lệ'
   for (const k of MONEY_FIELDS) if (!isInt(st[k])) return `Trường "${k}" không phải số nguyên`
   for (const k of ARRAY_FIELDS) if (!Array.isArray(st[k])) return `Trường "${k}" bị thiếu hoặc sai kiểu`
   if (st.industry !== 'restaurant' && st.industry !== 'retail') return 'Ngành không hợp lệ'
   if (st.lengthYears !== 10 && st.lengthYears !== 20) return 'Độ dài ván không hợp lệ'
-  if (!isObj(st.startDate) || !isInt(st.startDate.year) || !isInt(st.startDate.month)) return 'Ngày bắt đầu không hợp lệ'
-  if (!isObj(st.status) || !['playing', 'won', 'lost'].includes(st.status.kind as string)) return 'Trạng thái ván không hợp lệ'
-  if (!isObj(st.monthFlows) || !Object.values(st.monthFlows).every(isInt)) return 'Dòng tiền trong tháng không hợp lệ'
-  if (typeof st.ruleSetId !== 'string') return 'Thiếu bộ quy định'
-  try { getRuleSetById(st.ruleSetId) } catch { return 'Bộ quy định trong file lưu không tồn tại' }
+  if (!isDate(st.startDate)) return 'Ngày bắt đầu không hợp lệ'
+  const turn = st.turn as number
+  if (turn < 0 || turn >= (st.lengthYears as number) * 12) return 'Lượt chơi nằm ngoài độ dài ván'
+  if ((st.capacityLeft as number) < 0) return 'Sức xử lý không hợp lệ'
+  const status = st.status
+  if (!isObj(status)) return 'Trạng thái ván không hợp lệ'
+  if (!(status.kind === 'playing'
+    || (status.kind === 'won' && (status.reason === 'goal' || status.reason === 'survived'))
+    || (status.kind === 'lost' && isStr(status.ending) && (status.ending as string) in cfg.endings))) return 'Trạng thái ván không hợp lệ'
+  if (!isObj(st.monthFlows) || !FLOW_KEYS.every(k => isInt((st.monthFlows as Record<string, unknown>)[k]))) return 'Dòng tiền trong tháng không hợp lệ'
+  if (!LEGAL_FORMS.includes(st.legalForm as string)) return 'Hình thức pháp lý không hợp lệ'
+  if (st.pendingLegalForm !== null && !(isObj(st.pendingLegalForm) && LEGAL_FORMS.includes(st.pendingLegalForm.to as string) && isInt(st.pendingLegalForm.effectiveTurn))) return 'Việc chuyển hình thức pháp lý không hợp lệ'
+  if (typeof st.einvoice !== 'boolean') return 'Trường "einvoice" không hợp lệ'
+  if (st.revenueNotifiedYear !== null && !isInt(st.revenueNotifiedYear)) return 'Năm thông báo doanh thu không hợp lệ'
+  if (!isObj(st.lastTaskTurn) || !Object.values(st.lastTaskTurn).every(isInt)) return 'Lịch sử việc không hợp lệ'
+
+  // Bộ luật đã chốt: đủ mọi khóa, đúng hình dạng, không có bản ghi hiệu lực sau ngày của bộ luật.
+  if (!isStr(st.ruleSetId) || !/^vn@\d{4}-\d{2}$/.test(st.ruleSetId as string)) return 'Thiếu bộ quy định'
+  const asOf = `${(st.ruleSetId as string).slice(3)}-01`
+  const rules = st.rules as unknown[]
+  if (!rules.every(r => isObj(r) && isStr(r.id) && isStr(r.key) && (isNum(r.value) || typeof r.value === 'boolean') && isStr(r.effectiveFrom)
+    && typeof r.verified === 'boolean' && isObj(r.source) && isStr(r.source.title) && isStr(r.source.article) && isStr(r.source.url))) return 'Bộ quy định trong file lưu bị hỏng'
+  const keys = new Set((rules as RuleRecord[]).map(r => r.key))
+  if (!ALL_RULE_KEYS.every(k => keys.has(k)) || keys.size !== rules.length) return 'Bộ quy định trong file lưu thiếu hoặc thừa điều khoản'
+  if ((rules as RuleRecord[]).some(r => r.effectiveFrom > asOf)) return 'Bộ quy định trong file lưu không khớp ngày áp dụng'
+
+  const regionIds = new Set(cfg.regions.map(r => r.id))
+  const deptIds = new Set(cfg.departments.map(d => d.id))
+  const depts = st.depts as unknown[]
+  if (!depts.every(d => deptIds.has(d as never)) || new Set(depts).size !== depts.length) return 'Danh sách phòng ban không hợp lệ'
+  if (!cfg.departments.filter(d => d.unlockedAtStart).every(d => depts.includes(d.id))) return 'Thiếu phòng ban có sẵn từ đầu'
+
   const branches = st.branches as unknown[]
   if (branches.length === 0) return 'Ván chơi không có chi nhánh nào'
   for (const b of branches) {
-    if (!isObj(b) || typeof b.id !== 'string') return 'Chi nhánh không hợp lệ'
+    if (!isObj(b) || !isStr(b.id) || !isStr(b.name)) return 'Chi nhánh không hợp lệ'
     for (const k of BRANCH_INTS) if (!isInt(b[k]) || (b[k] as number) < 0) return `Chi nhánh ${String(b.id)}: "${k}" không hợp lệ`
+    if ((b.quality as number) < 1 || (b.quality as number) > 5) return `Chi nhánh ${String(b.id)}: chất lượng phải từ 1 đến 5`
+    if (!regionIds.has(b.regionId as string)) return `Chi nhánh ${String(b.id)}: khu vực không tồn tại`
+    if (!isNum(b.location) || !isNum(b.service)) return `Chi nhánh ${String(b.id)}: chỉ số không hợp lệ`
+    if (!isObj(b.permits) || !Object.values(b.permits).every(isInt)) return `Chi nhánh ${String(b.id)}: giấy phép không hợp lệ`
+    for (const k of ['suspendedFrom', 'suspendedUntil']) if (b[k] !== null && !isInt(b[k])) return `Chi nhánh ${String(b.id)}: thời hạn đình chỉ không hợp lệ`
   }
+  const branchIds = new Set(branches.map(b => (b as { id: string }).id))
+  if (branchIds.size !== branches.length) return 'Trùng mã chi nhánh'
+
   for (const k of ['loans', 'receivables', 'payables', 'taxes'] as const)
-    for (const x of st[k] as unknown[]) if (!isObj(x) || !Object.entries(x).every(([f, v]) => typeof v !== 'number' || isInt(v) || f === 'ratePctYear')) return `Dữ liệu "${k}" không hợp lệ`
+    for (const x of st[k] as unknown[]) if (!isObj(x) || !isStr(x.id) || !Object.entries(x).every(([f, v]) => typeof v !== 'number' || isInt(v) || f === 'ratePctYear')) return `Dữ liệu "${k}" không hợp lệ`
+  for (const l of st.loans as Record<string, unknown>[])
+    if (!['principal', 'balance', 'termMonths', 'startTurn', 'missedInRow'].every(k => isInt(l[k])) || !isNum(l.ratePctYear) || (l.termMonths as number) <= 0) return 'Khoản vay không hợp lệ'
+  for (const x of [...(st.receivables as Record<string, unknown>[]), ...(st.payables as Record<string, unknown>[])])
+    if (!isInt(x.amount) || !isInt(x.dueTurn)) return 'Công nợ không hợp lệ'
+  for (const x of st.taxes as Record<string, unknown>[])
+    if (!['amount', 'fileByTurn', 'paid', 'lateInterest'].every(k => isInt(x[k])) || !isStr(x.label) || !isStr(x.periodLabel) || typeof x.filed !== 'boolean' || typeof x.lateFined !== 'boolean') return 'Khoản thuế không hợp lệ'
+
+  for (const t of st.tasks as unknown[]) {
+    if (!isObj(t) || !isStr(t.id) || !isStr(t.templateId) || !isStr(t.title) || !isStr(t.icon) || !deptIds.has(t.dept as never)) return 'Việc trong tháng không hợp lệ'
+    if (!['createdTurn', 'dueTurn', 'cost'].every(k => isInt(t[k])) || (t.cost as number) < 0 || typeof t.carriedOver !== 'boolean') return 'Việc trong tháng không hợp lệ'
+    if (t.branchId !== null && !branchIds.has(t.branchId as string)) return 'Việc gắn với chi nhánh không tồn tại'
+    if (t.ruleKey !== undefined && !keys.has(t.ruleKey as never)) return 'Việc dẫn điều khoản không có trong bộ quy định'
+    if (!Array.isArray(t.expire) || !t.expire.every(isObj)) return 'Việc trong tháng không hợp lệ'
+    if (!Array.isArray(t.choices) || t.choices.length === 0 || !t.choices.every(c => isObj(c) && isStr(c.id) && isStr(c.label) && isInt(c.cashCost) && (c.cashCost as number) >= 0 && Array.isArray(c.effects) && c.effects.every(isObj)))
+      return 'Lựa chọn của việc không hợp lệ'
+  }
+  if (!all(st.modifiers, m => isObj(m) && MODIFIER_KINDS.includes(m.kind as string) && isNum(m.pct) && isInt(m.untilTurn) && isStr(m.label) && (m.branchId === null || branchIds.has(m.branchId as string)))) return 'Hiệu ứng đang áp dụng không hợp lệ'
+  if (!all(st.monthEvents, isStr)) return 'Sự kiện tháng không hợp lệ'
+  if (!all(st.decisions, d => isObj(d) && isInt(d.turn) && isStr(d.label) && isInt(d.cashImpact))) return 'Nhật ký quyết định không hợp lệ'
+  if (!all(st.violations, v => isObj(v) && isInt(v.turn) && isStr(v.reason))) return 'Danh sách vi phạm không hợp lệ'
+  if (!all(st.pendingFines, v => isObj(v) && isInt(v.amount) && isStr(v.reason))) return 'Danh sách tiền phạt không hợp lệ'
+
+  for (const c of st.competitors as unknown[]) {
+    if (!isObj(c) || !isStr(c.id) || !isStr(c.name) || !regionIds.has(c.regionId as string) || !((c.strategy as string) in cfg.strategies)) return 'Đối thủ không hợp lệ'
+    const f = c.factors
+    if (!isObj(f) || !['price', 'refPrice', 'quality', 'location', 'awareness', 'service', 'perk'].every(k => isNum(f[k]))) return `Đối thủ ${String(c.id)}: chỉ số không hợp lệ`
+    if (!['unitCost', 'fixedCost', 'cash', 'lastCustomers'].every(k => isInt(c[k])) || !isNum(c.scale) || typeof c.active !== 'boolean' || !all(c.history, isStatement)) return `Đối thủ ${String(c.id)}: dữ liệu không hợp lệ`
+  }
+
+  const history = st.history as unknown[]
+  // Đang chơi: đã quyết toán các tháng trước lượt hiện tại. Đã kết thúc: thêm cả tháng cuối.
+  if (history.length !== turn + (status.kind === 'playing' ? 0 : 1)) return 'Lịch sử các tháng không khớp với lượt hiện tại'
+  for (const h of history) {
+    if (!isObj(h) || !isInt(h.turn) || !isDate(h.date) || !isStr(h.ruleSetId) || !isStatement(h.total)) return 'Lịch sử các tháng không hợp lệ'
+    if (!isObj(h.byBranch) || !Object.values(h.byBranch).every(isStatement)) return 'Lịch sử các tháng không hợp lệ'
+    if (!['cashEnd', 'inventory', 'receivables', 'debt', 'customers', 'penalties'].every(k => isInt(h[k])) || !isNum(h.customerShare) || typeof h.loanMissed !== 'boolean' || !all(h.events, isStr)) return 'Lịch sử các tháng không hợp lệ'
+  }
   return null
 }
 
-export function deserialize(text: string): R {
+export function deserialize(text: string, cfg: GameConfig = defaultConfig): R {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { return bad('File lưu không đọc được (không phải JSON)') }
   if (!isObj(raw) || raw.app !== SAVE_APP) return bad('Đây không phải file lưu của Start-up')
@@ -55,9 +147,20 @@ export function deserialize(text: string): R {
   while (version < SAVE_VERSION) {
     const m = migrations[version]
     if (!m) return bad(`Không chuyển đổi được file lưu phiên bản ${version}`)
-    state = m(state)
+    try { state = m(state) } catch { return bad(`Không chuyển đổi được file lưu phiên bản ${version}`) }
     version++
   }
-  const why = validate(state)
-  return why ? bad(`File lưu bị hỏng: ${why}`) : { ok: true, state: state as GameState }
+  const why = validate(state, cfg)
+  if (why) return bad(`File lưu bị hỏng: ${why}`)
+  // Chạy thử một tháng trên bản sao: dữ liệu qua được kiểm tra nhưng vẫn làm mô phỏng lỗi thì cũng từ chối.
+  const s = state as GameState
+  try {
+    const next = endTurn(s, cfg)
+    const last = next.history.at(-1)
+    if (!Number.isSafeInteger(next.cash) || (last !== undefined && !isStatement(last.total)))
+      return bad('File lưu bị hỏng: dữ liệu làm sai phép tính tiền')
+  } catch {
+    return bad('File lưu bị hỏng: dữ liệu không chạy được')
+  }
+  return { ok: true, state: s }
 }

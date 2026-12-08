@@ -101,10 +101,11 @@ function makeCompetitors(industry: IndustryId, cfg: GameConfig, rng: Rng): Compe
 export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
   const rng = createRng(o.seed)
   const ind = cfg.industries[o.industry]
+  const ruleSet = getRuleSet(o.startDate)
   const competitors = makeCompetitors(o.industry, cfg, rng)
   const branch = makeBranch('b1', 'Cửa hàng 1', o.industry, cfg.startRegion, 0, cfg)
   return {
-    version: 1,
+    version: 2,
     seed: o.seed,
     rngState: rng.state(),
     nextId: 2,
@@ -112,7 +113,8 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
     lengthYears: o.lengthYears,
     turn: 0,
     startDate: o.startDate,
-    ruleSetId: getRuleSet(o.startDate).id,
+    ruleSetId: ruleSet.id,
+    rules: ruleSet.records,
     legalForm: 'household',
     pendingLegalForm: null,
     cash: ind.startingCash - ind.setupCost - branch.stockValue,
