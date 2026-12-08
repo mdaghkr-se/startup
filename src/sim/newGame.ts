@@ -53,6 +53,7 @@ export function makeBranch(id: string, name: string, industry: IndustryId, regio
     stockUnits,
     stockValue: ind.perishable ? 0 : ind.initialStockValue,
     restockTarget: stockUnits,
+    suspendedFrom: null,
     suspendedUntil: null,
     permits: industry === 'restaurant' ? { food_safety: turn + 36 } : {},
   }

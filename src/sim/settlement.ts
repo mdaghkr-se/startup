@@ -21,7 +21,7 @@ export function sumStatements(xs: Statement[]): Statement {
 }
 
 export function isSuspended(b: Branch, turn: number): boolean {
-  return b.suspendedUntil !== null && turn < b.suspendedUntil
+  return b.suspendedUntil !== null && turn < b.suspendedUntil && turn >= (b.suspendedFrom ?? 0)
 }
 
 function modMult(s: GameState, kind: 'cogsPct' | 'competitorBoost'): number {
@@ -203,7 +203,7 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
     if (amount > 0) {
       hq.taxExpense += amount
       const q = Math.ceil(date.month / every)
-      taxes.push({ id: id('x'), label, amount, periodLabel: `Quý ${q}/${date.year}`, fileByTurn: t + 1, filed: false, paid: 0, lateInterest: 0 })
+      taxes.push({ id: id('x'), label, amount, periodLabel: `Quý ${q}/${date.year}`, fileByTurn: t + 1, filed: false, paid: 0, lateInterest: 0, lateFined: false })
     }
   }
 

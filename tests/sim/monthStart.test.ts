@@ -41,7 +41,7 @@ describe('startMonth', () => {
     for (const t of s.tasks) expect(t.dueTurn).toBeGreaterThanOrEqual(t.createdTurn)
   })
   it('creates a tax filing task for each unfiled tax', () => {
-    const g = game({}, { taxes: [{ id: 't1', label: 'Thuế quý 4/2026', amount: 1_000_000, periodLabel: 'Q4/2026', fileByTurn: 1, filed: false, paid: 0, lateInterest: 0 }] })
+    const g = game({}, { taxes: [{ id: 't1', label: 'Thuế quý 4/2026', amount: 1_000_000, periodLabel: 'Q4/2026', fileByTurn: 1, filed: false, paid: 0, lateInterest: 0, lateFined: false }] })
     const s = startMonth(g, cfg)
     expect(s.tasks.filter(t => t.templateId === 'tax_filing')).toHaveLength(1)
     expect(startMonth({ ...s, turn: 1 }, cfg).tasks.filter(t => t.templateId === 'tax_filing')).toHaveLength(1)

@@ -1,6 +1,7 @@
 import type { GameConfig } from './config'
 import type { ActionError, ActionResult, GameState, PlayerAction, Vnd } from './types'
 import { applyEffects } from './effects'
+import { conversionCheck, convertLegalForm } from './legal'
 
 type Check = { ok: true } | { ok: false; reason: ActionError; message: string }
 
@@ -66,9 +67,14 @@ export function canApply(s: GameState, a: PlayerAction, cfg: GameConfig): Check 
       if (a.amount > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
       return OK
     }
+    case 'convertLegalForm': {
+      const why = conversionCheck(s, a.to, cfg)
+      if (why) return fail('not_allowed', why)
+      if (cfg.legalForms.conversionCost > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
+      return OK
+    }
     case 'unlockDept':
     case 'openBranch':
-    case 'convertLegalForm':
       return fail('not_allowed', 'Chưa hỗ trợ')
   }
 }
@@ -126,6 +132,8 @@ export function applyAction(s: GameState, a: PlayerAction, cfg: GameConfig): Act
       }
       return { ok: true, state: log(n, `Trả trước nợ vay ${a.amount.toLocaleString('vi-VN')} ₫`, -a.amount) }
     }
+    case 'convertLegalForm':
+      return { ok: true, state: convertLegalForm(s, a.to, cfg) }
     default:
       return { ok: false, reason: 'not_allowed', message: 'Chưa hỗ trợ' }
   }

@@ -104,6 +104,8 @@ export interface Branch {
   stockUnits: number
   stockValue: Vnd
   restockTarget: number
+  /** Đình chỉ trong các lượt [suspendedFrom, suspendedUntil). */
+  suspendedFrom: number | null
   suspendedUntil: number | null
   permits: Partial<Record<PermitId, number>> // hết hạn ở lượt này (không tính)
 }
@@ -131,6 +133,7 @@ export interface TaxDue {
   paid: Vnd
   /** Tiền chậm nộp đã cộng dồn. */
   lateInterest: Vnd
+  lateFined: boolean
 }
 
 export interface Statement {
