@@ -140,3 +140,35 @@ label { display: inline-flex; flex-direction: column; gap: 2px; font-size: .85re
 .rule-note { font-size: .82rem; color: var(--ink-2); border-left: 3px solid var(--line); padding-left: 8px; }
 .rule-note.unverified { border-left-color: var(--warn); }
 .rule-note a { color: inherit; }
+
+/* Tạo ván, báo cáo, xếp hạng, kết thúc, điều hành */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.newgame, .ending { max-width: 860px; margin: 24px auto; }
+fieldset { border: 0; padding: 0; margin: 16px 0; }
+legend { font-weight: 600; margin-bottom: 8px; }
+.choice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.card-choice { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-size: .92rem; cursor: pointer; }
+.card-choice.active { border-color: var(--accent); }
+.card-choice input { align-self: flex-start; accent-color: var(--accent); }
+.card-choice img { width: 100%; max-width: 200px; height: auto; border-radius: 6px; }
+.btn.big { padding: 12px 24px; font-size: 1.05rem; }
+.reports, .ops { display: grid; gap: 16px; }
+.reports .panel + .panel, .ops .panel + .panel { margin-top: 0; }
+caption { text-align: left; font-weight: 600; padding: 4px 0 8px; }
+tr.total th, tr.total td { font-weight: 700; border-top: 2px solid var(--ink-2); }
+tr.group th { padding-top: 12px; color: var(--ink); }
+.statement { max-width: 420px; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+.comp-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.comp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ending .panel { text-align: left; }
+.ending img { display: block; width: 200px; height: auto; margin-bottom: 8px; }
+.decisive { padding-left: 1.2rem; }
+.decisive li { margin-bottom: 8px; }
+.form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0; }
+.branch-ctl + .branch-ctl { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.action { display: flex; flex-direction: column; gap: 2px; }
+.action .btn { text-align: left; }
+.action .reason { font-size: .8rem; }

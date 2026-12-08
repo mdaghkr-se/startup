@@ -7,6 +7,11 @@ import { TopBar } from './components/TopBar'
 import { Headquarters } from './screens/Headquarters'
 import { DeptTasks } from './screens/DeptTasks'
 import { MonthPanel } from './screens/MonthPanel'
+import { NewGame } from './screens/NewGame'
+import { Reports } from './screens/Reports'
+import { Ranking } from './screens/Ranking'
+import { Ending } from './screens/Ending'
+import { Operations } from './screens/Operations'
 
 type Tab = 'hq' | 'ops' | 'reports' | 'ranking'
 
@@ -15,7 +20,8 @@ export function App({ initialState = null, storage, cfg = defaultConfig }: { ini
   const [tab, setTab] = useState<Tab>('hq')
   const [dept, setDept] = useState<DeptId | null>(null)
   const s = game.state
-  if (!s) return <main className="app"><p>Chưa có ván chơi.</p></main>
+  if (!s) return <div className="app"><NewGame cfg={cfg} onStart={o => { game.newGame(o); setTab('hq'); setDept(null) }} /></div>
+  if (s.status.kind !== 'playing') return <div className="app"><Ending state={s} cfg={cfg} onNewGame={game.quit} /></div>
   return (
     <div className="app">
       <TopBar state={s} onEndTurn={() => { game.endTurn(); setDept(null) }} />
@@ -32,6 +38,9 @@ export function App({ initialState = null, storage, cfg = defaultConfig }: { ini
             : <MonthPanel state={s} cfg={cfg} />}
         </main>
       )}
+      {tab === 'ops' && <main><Operations state={s} cfg={cfg} act={game.dispatch} /></main>}
+      {tab === 'reports' && <main><Reports state={s} cfg={cfg} /></main>}
+      {tab === 'ranking' && <main><Ranking state={s} cfg={cfg} /></main>}
     </div>
   )
 }
