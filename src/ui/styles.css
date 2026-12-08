@@ -125,3 +125,18 @@ input, select { font: inherit; color: inherit; background: var(--surface); borde
 label { display: inline-flex; flex-direction: column; gap: 2px; font-size: .85rem; color: var(--ink-2); }
 .notice { border-left: 4px solid var(--warn); background: var(--surface-2); padding: 8px 12px; border-radius: 4px; font-size: .9rem; }
 .notice.error { border-left-color: var(--bad); }
+
+/* Danh sách việc */
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.task-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 12px; }
+.task { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.task-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.task p { margin: 4px 0; }
+.tag { font-size: .75rem; padding: 1px 8px; border-radius: 10px; background: var(--surface-2); }
+.tag.warn { color: var(--warn); border: 1px solid var(--warn); background: none; }
+.choices { display: grid; gap: 6px; margin-top: 6px; }
+.btn.choice { display: flex; justify-content: space-between; gap: 12px; text-align: left; }
+.reason { color: var(--bad); font-size: .85rem; }
+.rule-note { font-size: .82rem; color: var(--ink-2); border-left: 3px solid var(--line); padding-left: 8px; }
+.rule-note.unverified { border-left-color: var(--warn); }
+.rule-note a { color: inherit; }
