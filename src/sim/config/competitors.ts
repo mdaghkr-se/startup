@@ -13,9 +13,9 @@ export interface StrategyConfig {
 
 export const strategies: Record<CompetitorStrategy, StrategyConfig> = {
   cheap: { name: 'Giá rẻ', priceMult: 0.8, quality: 2, locationBonus: 0, awareness: 40, service: 45, unitCostMult: 1, fixedMult: 0.9 },
-  quality: { name: 'Chất lượng cao', priceMult: 1.3, quality: 5, locationBonus: 0, awareness: 45, service: 70, unitCostMult: 1, fixedMult: 1.2 },
-  location: { name: 'Vị trí đắc địa', priceMult: 1.05, quality: 3, locationBonus: 25, awareness: 45, service: 55, unitCostMult: 1, fixedMult: 1.5 },
-  marketing: { name: 'Marketing mạnh', priceMult: 1.0, quality: 3, locationBonus: 0, awareness: 80, service: 55, unitCostMult: 1, fixedMult: 1.35 },
+  quality: { name: 'Chất lượng cao', priceMult: 1.3, quality: 4, locationBonus: 0, awareness: 45, service: 55, unitCostMult: 1, fixedMult: 1.2 },
+  location: { name: 'Vị trí đắc địa', priceMult: 1.1, quality: 3, locationBonus: 15, awareness: 45, service: 50, unitCostMult: 1, fixedMult: 1.5 },
+  marketing: { name: 'Marketing mạnh', priceMult: 1.1, quality: 3, locationBonus: 0, awareness: 60, service: 55, unitCostMult: 1, fixedMult: 1.35 },
 }
 
 export const competitorsPerRegion = 2

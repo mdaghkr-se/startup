@@ -33,6 +33,7 @@ export interface GameConfig {
   win: typeof winGoals
   capacity: { base: number; perExtraDept: number }
   attractionWeights: { price: number; quality: number; location: number; awareness: number; service: number }
+  /** Độ nhận biết trôi dần về mức nền start theo hệ số decay mỗi tháng. */
   awareness: { start: number; decay: number }
   valuationMultiple: number
 }
@@ -44,7 +45,7 @@ export const defaultConfig: GameConfig = {
   endings: endingTexts, endingThresholds, win: winGoals,
   capacity: { base: 6, perExtraDept: 2 },
   attractionWeights: { price: 1.5, quality: 1, location: 1, awareness: 0.6, service: 0.6 },
-  awareness: { start: 30, decay: 0.9 },
+  awareness: { start: 45, decay: 0.9 },
   valuationMultiple: 3,
 }
 

@@ -239,7 +239,7 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
     competitors,
     pendingFines: [],
     ytdRevenue: ytd,
-    awareness: Math.round(s0.awareness * cfg.awareness.decay),
+    awareness: Math.round(cfg.awareness.start + (s0.awareness - cfg.awareness.start) * cfg.awareness.decay),
     history: [...s0.history, record],
   }
 }

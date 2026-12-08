@@ -57,3 +57,15 @@ describe('startMonth', () => {
     expect(g).toEqual(before)
   })
 })
+
+describe('cooldowns and awareness', () => {
+  it('lease renewal does not come back for the same branch within 12 months', () => {
+    let s = startMonth(game(), cfg)
+    const created: number[] = []
+    for (let i = 1; i < 36; i++) {
+      s = startMonth({ ...s, turn: i }, cfg)
+      for (const t of s.tasks) if (t.templateId === 'lease_renewal' && t.createdTurn === i) created.push(i)
+    }
+    for (let k = 1; k < created.length; k++) expect(created[k] - created[k - 1]).toBeGreaterThanOrEqual(12)
+  })
+})

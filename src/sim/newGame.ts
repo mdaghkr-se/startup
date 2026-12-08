@@ -134,6 +134,7 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
     violations: [],
     pendingFines: [],
     tasks: [],
+    lastTaskTurn: {},
     modifiers: [],
     monthEvents: [],
     competitors,

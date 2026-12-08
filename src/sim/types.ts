@@ -258,6 +258,8 @@ export interface GameState {
   violations: { turn: number; reason: string }[]
   pendingFines: { amount: Vnd; reason: string }[]
   tasks: Task[]
+  /** Lượt gần nhất mỗi mẫu việc được tạo, theo khóa "mẫu:chi nhánh". */
+  lastTaskTurn: Record<string, number>
   modifiers: Modifier[]
   monthEvents: string[]
   competitors: Competitor[]

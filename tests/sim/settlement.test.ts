@@ -97,3 +97,14 @@ describe('settleMonth', () => {
     expect(s).toEqual(before)
   })
 })
+
+describe('awareness', () => {
+  it('drifts back toward the base level instead of zero', () => {
+    const g = startMonth(game(), cfg)
+    expect(settle({ ...g, awareness: 10 }).awareness).toBe(Math.round(45 + (10 - 45) * 0.9))
+    expect(settle({ ...g, awareness: 80 }).awareness).toBe(Math.round(45 + 35 * 0.9))
+    let s = g
+    for (let i = 0; i < 24; i++) s = startMonth({ ...settle(s), turn: i + 1 }, cfg)
+    expect(s.awareness).toBe(45)
+  })
+})

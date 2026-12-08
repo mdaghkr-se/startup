@@ -12,6 +12,8 @@ export interface TaskTemplate {
   cost: number
   dueIn: number
   weight: number
+  /** Số tháng tối thiểu trước khi việc này xuất hiện lại cho cùng chi nhánh. */
+  cooldown?: number
   choices: TaskChoice[]
   expire: Effect[]
   ruleKey?: string
@@ -44,12 +46,12 @@ export const taskTemplates: TaskTemplate[] = [
       skip,
     ], expire: [] },
   // Mặt bằng
-  { id: 'lease_renewal', dept: 'premises', title: 'Gia hạn hợp đồng thuê mặt bằng', icon: 'file-signature', needsBranch: true, cost: 2, dueIn: 2, weight: 2,
+  { id: 'lease_renewal', dept: 'premises', title: 'Gia hạn hợp đồng thuê mặt bằng', icon: 'file-signature', needsBranch: true, cost: 2, dueIn: 2, weight: 2, cooldown: 12,
     choices: [
       { id: 'accept', label: 'Gia hạn, chấp nhận tăng 5% tiền thuê', cashCost: 0, effects: [{ kind: 'rentPct', pct: 5 }] },
       { id: 'negotiate', label: 'Thuê môi giới đàm phán giữ giá', cashCost: 3_000_000, effects: [] },
     ], expire: [{ kind: 'rentPct', pct: 15 }] },
-  { id: 'repair', dept: 'premises', title: 'Cửa hàng cần sửa chữa', icon: 'hammer', needsBranch: true, cost: 1, dueIn: 2, weight: 2,
+  { id: 'repair', dept: 'premises', title: 'Cửa hàng cần sửa chữa', icon: 'hammer', needsBranch: true, cost: 1, dueIn: 2, weight: 2, cooldown: 6,
     choices: [
       { id: 'fix', label: 'Sửa ngay', cashCost: 15_000_000, effects: [{ kind: 'service', delta: 5 }] },
       skip,

@@ -32,7 +32,7 @@ function makeTask(s: GameState, tpl: TaskTemplate, branchId: string | null, dueT
     icon: tpl.icon, branchId, createdTurn: s.turn, dueTurn: dueTurn ?? s.turn + tpl.dueIn,
     cost: tpl.cost, choices: tpl.choices, expire: tpl.expire, carriedOver: false, ruleKey: tpl.ruleKey,
   }
-  return [task, { ...s, nextId: s.nextId + 1 }]
+  return [task, { ...s, nextId: s.nextId + 1, lastTaskTurn: { ...s.lastTaskTurn, [`${tpl.id}:${branchId ?? ''}`]: s.turn } }]
 }
 
 function addTask(s: GameState, tpl: TaskTemplate | undefined, branchId: string | null, dueTurn?: number): GameState {
@@ -75,6 +75,8 @@ function randomTasks(s: GameState, cfg: GameConfig, rng: Rng): GameState {
     const tpl = weightedPick(pool, rng)
     if (!tpl) continue
     const branchId = tpl.needsBranch ? rng.pick(out.branches).id : null
+    const last = out.lastTaskTurn[`${tpl.id}:${branchId ?? ''}`]
+    if (tpl.cooldown && last !== undefined && s.turn - last < tpl.cooldown) continue
     out = addTask(out, tpl, branchId)
   }
   return out
