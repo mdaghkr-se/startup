@@ -2,6 +2,7 @@ import type { GameConfig } from './config'
 import type { ActionError, ActionResult, GameState, PlayerAction, Vnd } from './types'
 import { applyEffects } from './effects'
 import { conversionCheck, convertLegalForm } from './legal'
+import { canOpenBranch, canUnlockDept, openBranch, unlockDept } from './expansion'
 
 type Check = { ok: true } | { ok: false; reason: ActionError; message: string }
 
@@ -73,9 +74,14 @@ export function canApply(s: GameState, a: PlayerAction, cfg: GameConfig): Check 
       if (cfg.legalForms.conversionCost > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
       return OK
     }
-    case 'unlockDept':
-    case 'openBranch':
-      return fail('not_allowed', 'Chưa hỗ trợ')
+    case 'unlockDept': {
+      const r = canUnlockDept(s, a.dept, cfg)
+      return r.ok ? OK : fail(r.message === MESSAGES.not_enough_cash ? 'not_enough_cash' : 'not_allowed', r.message)
+    }
+    case 'openBranch': {
+      const r = canOpenBranch(s, a.regionId, cfg)
+      return r.ok ? OK : fail(r.message === MESSAGES.not_enough_cash ? 'not_enough_cash' : 'not_allowed', r.message)
+    }
   }
 }
 
@@ -134,7 +140,9 @@ export function applyAction(s: GameState, a: PlayerAction, cfg: GameConfig): Act
     }
     case 'convertLegalForm':
       return { ok: true, state: convertLegalForm(s, a.to, cfg) }
-    default:
-      return { ok: false, reason: 'not_allowed', message: 'Chưa hỗ trợ' }
+    case 'unlockDept':
+      return { ok: true, state: unlockDept(s, a.dept, cfg) }
+    case 'openBranch':
+      return { ok: true, state: openBranch(s, a.regionId, cfg) }
   }
 }
