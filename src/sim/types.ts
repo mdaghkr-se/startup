@@ -41,9 +41,9 @@ export type Effect =
   | { kind: 'demandPct'; pct: number; months: number }
   | { kind: 'competitorBoost'; pct: number; months: number }
   | { kind: 'receivableDelay'; months: number }
-  | { kind: 'collectReceivables'; pct: number }
+  | { kind: 'collectReceivables'; pct: number; discountBp: number }
   | { kind: 'supplierCredit'; months: number }
-  | { kind: 'restock'; valueMultiple: number }
+  | { kind: 'restock'; value: Vnd }
   | { kind: 'permit'; permit: PermitId; months: number }
   | { kind: 'einvoice' }
   | { kind: 'taxFiled' }
