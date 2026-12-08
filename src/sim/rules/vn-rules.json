@@ -1,0 +1,209 @@
+[
+ {
+  "id": "nd68-threshold",
+  "key": "household.vat_pit_threshold",
+  "value": 500000000,
+  "effectiveFrom": "2026-03-05",
+  "verified": false,
+  "source": {
+   "title": "Nghị định 68/2026/NĐ-CP (theo Thời báo Tài chính Việt Nam)",
+   "article": "Ngưỡng doanh thu",
+   "url": "https://thoibaotaichinhvietnam.vn/thue-ho-kinh-doanh-dai-cai-to-vi-quyen-loi-nguoi-dan-194264-194264.html"
+  }
+ },
+ {
+  "id": "nd141-threshold",
+  "key": "household.vat_pit_threshold",
+  "value": 1000000000,
+  "effectiveFrom": "2026-01-01",
+  "supersedes": [
+   "nd68-threshold"
+  ],
+  "verified": false,
+  "source": {
+   "title": "Nghị định 141/2026/NĐ-CP sửa đổi Nghị định 68/2026/NĐ-CP (theo Dân Việt)",
+   "article": "Ngưỡng doanh thu 1 tỷ đồng/năm, áp dụng từ 1/1/2026",
+   "url": "https://danviet.vn/ho-kinh-doanh-nam-2026-cach-xac-dinh-doanh-thu-va-tinh-thue-khi-nang-nguong-len-1-ty-dong-d1422885.html"
+  }
+ },
+ {
+  "id": "2026-no-lump-sum",
+  "key": "household.lump_sum_tax",
+  "value": false,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Bỏ thuế khoán, hộ kinh doanh chuyển sang tự kê khai (theo VOH)",
+   "article": "Từ 1/1/2026",
+   "url": "https://voh.com.vn/kinh-te/tu-112026-chinh-thuc-bo-thue-khoan-chuyen-sang-ke-khai-thue-642709.html"
+  }
+ },
+ {
+  "id": "2026-no-license-fee",
+  "key": "household.license_fee",
+  "value": 0,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Chấm dứt lệ phí môn bài (theo MeInvoice)",
+   "article": "Từ 1/1/2026",
+   "url": "https://www.meinvoice.vn/?p=35439"
+  }
+ },
+ {
+  "id": "nd141-einvoice",
+  "key": "household.einvoice_above",
+  "value": 1000000000,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Hộ trên ngưỡng phải dùng hóa đơn điện tử (theo Dân Việt)",
+   "article": "Nghị định 141/2026/NĐ-CP",
+   "url": "https://danviet.vn/ho-kinh-doanh-nam-2026-cach-xac-dinh-doanh-thu-va-tinh-thue-khi-nang-nguong-len-1-ty-dong-d1422885.html"
+  }
+ },
+ {
+  "id": "tmp-vat-restaurant",
+  "key": "household.vat_rate.restaurant",
+  "value": 300,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-vat-retail",
+  "key": "household.vat_rate.retail",
+  "value": 100,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-pit-restaurant",
+  "key": "household.pit_rate.restaurant",
+  "value": 150,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-pit-retail",
+  "key": "household.pit_rate.retail",
+  "value": 50,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-filing-months",
+  "key": "household.filing_months",
+  "value": 3,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-notify-month",
+  "key": "household.revenue_notice_month",
+  "value": 1,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-company-vat",
+  "key": "company.vat_rate",
+  "value": 1000,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (thuế GTGT của công ty, tính đơn giản trên giá trị gia tăng)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-cit-small",
+  "key": "company.cit_rate_small",
+  "value": 1500,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (thuế TNDN, doanh thu đến 3 tỷ)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-cit-medium",
+  "key": "company.cit_rate_medium",
+  "value": 1700,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (thuế TNDN, doanh thu đến 50 tỷ)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-cit-std",
+  "key": "company.cit_rate",
+  "value": 2000,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (thuế TNDN, mức chuẩn)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-cit-bands",
+  "key": "company.cit_band_small",
+  "value": 3000000000,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ },
+ {
+  "id": "tmp-cit-bands2",
+  "key": "company.cit_band_medium",
+  "value": 50000000000,
+  "effectiveFrom": "2026-01-01",
+  "verified": false,
+  "source": {
+   "title": "Giá trị tạm, chưa đối chiếu văn bản gốc (cần đối chiếu Nghị định 68/2026/NĐ-CP, sửa đổi bởi Nghị định 141/2026/NĐ-CP)",
+   "article": "Chưa xác định",
+   "url": "https://phapluat.gov.vn/legal-documents/e81796a0-9bb2-11f1-99d5-832c0b171152"
+  }
+ }
+]
