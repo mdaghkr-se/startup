@@ -1,10 +1,11 @@
 import type { GameConfig } from './config'
 import type { TaskTemplate } from './config/tasks'
-import type { GameState, Task } from './types'
+import type { DelegateId, GameState, Task } from './types'
 import { currentDate, emptyFlows } from './types'
 import { rngFromState, type Rng } from './rng'
 import { applyEffects, einvoiceRequired } from './effects'
 import { rulesOf } from './rules/rules'
+import { mulReal } from './money'
 
 export function capacityFor(s: GameState, cfg: GameConfig): number {
   const start = cfg.departments.filter(d => d.unlockedAtStart).length
@@ -67,6 +68,9 @@ function systemTasks(s: GameState, cfg: GameConfig): GameState {
     }
   }
   if (!s.einvoice && einvoiceRequired(s) && !open('einvoice_register')) out = addTask(out, tpl('einvoice_register'), null)
+  for (const b of s.branches) {
+    if (b.leaseEndTurn - s.turn <= 2 && !open('lease_renewal', b.id)) out = addTask(out, tpl('lease_renewal'), b.id, Math.max(s.turn, b.leaseEndTurn - 1))
+  }
   return out
 }
 
@@ -85,20 +89,75 @@ function randomTasks(s: GameState, cfg: GameConfig, rng: Rng): GameState {
 }
 
 function monthEvents(s: GameState, cfg: GameConfig, rng: Rng): GameState {
-  let out: GameState = { ...s, monthEvents: [] }
+  let out: GameState = { ...s, monthEvents: [], monthNotices: [] }
   const month = currentDate(s).month
-  for (const season of cfg.seasons) {
-    if (!season.months.includes(month)) continue
-    out = applyEffects(out, [{ kind: 'demandPct', pct: season.demandPct, months: 1 }], null, cfg, season.title)
-    out = { ...out, monthEvents: [...out.monthEvents, season.title] }
+  const note = cfg.marketSeasons[s.industry].notes[month]
+  if (note) out = { ...out, monthNotices: [...out.monthNotices, `Mùa vụ: ${note}`] }
+  // Lương tăng đầu năm theo mặt bằng lương tối thiểu.
+  if (s.turn > 0 && month === 1) {
+    const f = 1 + cfg.priceRisePct / 100
+    out = {
+      ...out,
+      priceLevel: out.priceLevel * f,
+      branches: out.branches.map(b => ({ ...b, wage: mulReal(b.wage, 1 + cfg.wageRisePct / 100) })),
+      competitors: out.competitors.map(c => ({
+        ...c, unitCost: mulReal(c.unitCost, f), fixedCost: mulReal(c.fixedCost, f),
+        factors: { ...c.factors, price: Math.round((c.factors.price * f) / 1000) * 1000, refPrice: Math.round((c.factors.refPrice * f) / 1000) * 1000 },
+      })),
+    }
+    out = { ...out, monthEvents: [...out.monthEvents, `Năm mới: giá thị trường và giá nhập tăng ${cfg.priceRisePct}%, lương nhân viên tăng ${cfg.wageRisePct}%. Cân nhắc điều chỉnh giá bán.`] }
+  }
+  // Nhà cung cấp giao thiếu hàng.
+  for (const b of out.branches) {
+    const sup = cfg.suppliers[b.supplier]
+    if (rng.next() * 10000 < sup.shortageBp) {
+      const label = `${sup.name} giao thiếu hàng cho ${b.name}: mất khoảng ${sup.shortageLossPct}% doanh số tháng này`
+      out = { ...out, modifiers: [...out.modifiers, { kind: 'supplyPct', pct: -sup.shortageLossPct, untilTurn: s.turn, branchId: b.id, label }] }
+      out = { ...out, monthNotices: [...out.monthNotices, label] }
+    }
+  }
+  // Xu hướng thị trường: một món nổi lên hoặc chững lại trong vài tháng.
+  if (s.turn > 0 && rng.next() * 10000 < cfg.trends.chanceBp) {
+    const list = cfg.products[s.industry].filter(p => !out.trends.some(t => t.productId === p.id))
+    if (list.length) {
+      const p = rng.pick(list)
+      const up = rng.next() < 0.6
+      const [lo, hi] = up ? cfg.trends.upPct : cfg.trends.downPct
+      const pct = rng.int(lo, hi)
+      const months = rng.int(cfg.trends.months[0], cfg.trends.months[1])
+      const label = up ? `Xu hướng: ${p.name} đang được ưa chuộng (+${pct}% khách chọn) trong ${months} tháng` : `Xu hướng: ${p.name} đang chững lại (${pct}% khách chọn) trong ${months} tháng`
+      out = { ...out, trends: [...out.trends, { productId: p.id, pct, untilTurn: s.turn + months - 1, label }], monthEvents: [...out.monthEvents, label] }
+    }
   }
   if (s.turn > 0 && rng.next() * 10000 < cfg.monthlyEventChanceBp) {
     const ev = weightedPick(cfg.events.filter(e => !e.industries || e.industries.includes(s.industry)), rng)
     if (ev) {
       const branchId = ev.branchScoped ? rng.pick(out.branches).id : null
       out = applyEffects(out, ev.effects, branchId, cfg, ev.title)
-      out = { ...out, monthEvents: [...out.monthEvents, ev.title] }
+      const where = branchId && out.branches.length > 1 ? ` (${out.branches.find(b => b.id === branchId)?.name})` : ''
+      out = { ...out, monthEvents: [...out.monthEvents, ev.title + where] }
     }
+  }
+  return out
+}
+
+/** Người làm thay tự xử lý các việc được giao, nếu đủ tiền. Không tốn sức xử lý của trụ sở. */
+export function resolveDelegated(s: GameState, cfg: GameConfig): GameState {
+  let out = s
+  for (const t of s.tasks) {
+    const d = (Object.keys(cfg.delegates) as DelegateId[]).find(k => out.delegation[k] && cfg.delegates[k].templates[t.templateId])
+    if (!d) continue
+    const ch = t.choices.find(c => c.id === cfg.delegates[d].templates[t.templateId])
+    if (!ch || ch.cashCost > out.cash) continue
+    out = {
+      ...out,
+      tasks: out.tasks.filter(x => x.id !== t.id),
+      cash: out.cash - ch.cashCost,
+      monthFlows: { ...out.monthFlows, spend: out.monthFlows.spend + ch.cashCost },
+      decisions: [...out.decisions, { turn: out.turn, label: `${t.title}: ${ch.label} (${cfg.delegates[d].name})`, cashImpact: -ch.cashCost }],
+      monthNotices: [...out.monthNotices, `${cfg.delegates[d].name} đã xử lý: ${t.title}`],
+    }
+    out = applyEffects(out, ch.effects, t.branchId, cfg, t.title)
   }
   return out
 }
@@ -109,18 +168,19 @@ function monthEvents(s: GameState, cfg: GameConfig, rng: Rng): GameState {
  */
 export function startMonth(s0: GameState, cfg: GameConfig): GameState {
   const rng = rngFromState(s0.rngState)
-  let s: GameState = { ...s0, modifiers: s0.modifiers.filter(m => m.untilTurn >= s0.turn) }
+  let s: GameState = { ...s0, modifiers: s0.modifiers.filter(m => m.untilTurn >= s0.turn), trends: s0.trends.filter(t => t.untilTurn >= s0.turn) }
   const overdue = s.tasks.filter(t => t.dueTurn < s.turn)
   s = { ...s, tasks: s.tasks.filter(t => t.dueTurn >= s.turn).map(t => (t.createdTurn < s.turn ? { ...t, carriedOver: true } : t)) }
   for (const t of overdue) s = applyEffects(s, t.expire, t.branchId, cfg, t.title)
   s = monthEvents(s, cfg, rng)
   s = systemTasks(s, cfg)
   s = randomTasks(s, cfg, rng)
-  return {
+  s = {
     ...s,
     rngState: rng.state(),
     capacityLeft: capacityFor(s, cfg),
     cashMonthStart: s.cash,
     monthFlows: emptyFlows(),
   }
+  return resolveDelegated(s, cfg)
 }

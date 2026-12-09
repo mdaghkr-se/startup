@@ -82,16 +82,62 @@ describe('Ending', () => {
 })
 
 describe('Operations', () => {
-  it('changes a branch price and refuses a branch the player cannot afford', () => {
+  it('shows what a new branch costs per region and refuses one the player cannot afford', () => {
     const s = { ...fresh(), cash: 10_000_000 }
     render(<App initialState={s} storage={null} />)
     tab('Điều hành')
-    const price = screen.getByLabelText(/Giá bán.*Chi nhánh 1|Giá bán/)
-    fireEvent.change(price, { target: { value: '50000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Áp dụng giá/ }))
-    expect(screen.getByText(/Đã đặt giá 50\.000 ₫/)).toBeInTheDocument()
-    const open = screen.getByRole('button', { name: /Mở chi nhánh ở Trung tâm/ })
+    const open = screen.getByRole('button', { name: /Mở ở Trung tâm/ })
     expect(open).toBeDisabled()
     expect(screen.getAllByText('Không đủ tiền mặt').length).toBeGreaterThan(0)
+    // Trung tâm: 200tr mở + 60tr cọc.
+    expect(screen.getByText('260.000.000 ₫')).toBeInTheDocument()
+  })
+  it('sets an ads budget and hires an accountant', () => {
+    render(<App initialState={fresh()} storage={null} />)
+    tab('Điều hành')
+    fireEvent.change(screen.getByLabelText(/Ngân sách quảng cáo/), { target: { value: '10000000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng ngân sách' }))
+    expect(screen.getByText(/Ngân sách quảng cáo 10\.000\.000 ₫\/tháng/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Dịch vụ kế toán/ }))
+    expect(screen.getByRole('checkbox', { name: /Dịch vụ kế toán/ })).toBeChecked()
+  })
+})
+
+describe('Branches', () => {
+  it('lists the menu with prices and lets the player change one price freely', () => {
+    render(<App initialState={played()} storage={null} />)
+    tab('Chi nhánh')
+    expect(screen.getByRole('rowheader', { name: /Phở bò/ })).toBeInTheDocument()
+    const input = screen.getByLabelText('Giá bán Phở bò (Cửa hàng 1)')
+    fireEvent.change(input, { target: { value: '150000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt giá Phở bò' }))
+    expect(screen.getByText(/Đã đặt giá Phở bò: 150\.000 ₫/)).toBeInTheDocument()
+  })
+  it('adds and removes menu items', () => {
+    render(<App initialState={played()} storage={null} />)
+    tab('Chi nhánh')
+    fireEvent.change(screen.getByLabelText('Thêm vào danh mục'), { target: { value: 'lau' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm' }))
+    expect(screen.getByRole('rowheader', { name: /Lẩu/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ Lẩu (một suất)' }))
+    expect(screen.queryByRole('rowheader', { name: /Lẩu/ })).not.toBeInTheDocument()
+  })
+  it('a single branch cannot be closed', () => {
+    render(<App initialState={played()} storage={null} />)
+    tab('Chi nhánh')
+    expect(screen.getByRole('button', { name: 'Đóng Cửa hàng 1' })).toBeDisabled()
+    expect(screen.getByText('Phải còn ít nhất một chi nhánh')).toBeInTheDocument()
+  })
+})
+
+describe('Market', () => {
+  it('shows the next three months, product demand and competitors by region', () => {
+    render(<App initialState={fresh()} storage={null} />)
+    tab('Thị trường')
+    expect(screen.getByRole('heading', { name: 'Mùa vụ 3 tháng tới' })).toBeInTheDocument()
+    expect(screen.getByRole('rowheader', { name: 'Tháng 12/2026' })).toBeInTheDocument()
+    expect(screen.getByRole('rowheader', { name: 'Tháng 2/2027' })).toBeInTheDocument()
+    expect(screen.getAllByRole('rowheader', { name: /Phở bò/ }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: /Khu dân cư · khoảng/ })).toBeInTheDocument()
   })
 })

@@ -1,8 +1,11 @@
 import type { GameConfig } from './config'
-import type { ActionError, ActionResult, GameState, PlayerAction, Vnd } from './types'
+import type { ActionError, ActionResult, Branch, GameState, MenuItem, PlayerAction, Vnd } from './types'
 import { applyEffects } from './effects'
 import { conversionCheck, convertLegalForm } from './legal'
-import { canOpenBranch, canUnlockDept, openBranch, unlockDept } from './expansion'
+import { canCloseBranch, canOpenBranch, canUnlockDept, closeBranch, openBranch, unlockDept } from './expansion'
+import { itemRefPrice, itemUnitCost, makeMenuItem, productOf } from './catalog'
+import { mulPct } from './money'
+import { formatVnd as fmtVnd } from './money'
 
 type Check = { ok: true } | { ok: false; reason: ActionError; message: string }
 
@@ -41,17 +44,67 @@ export function canApply(s: GameState, a: PlayerAction, cfg: GameConfig): Check 
       if (ch.cashCost > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
       return OK
     }
-    case 'setPrice': {
-      if (!s.branches.some(b => b.id === a.branchId)) return fail('unknown_target', 'Không tìm thấy chi nhánh')
-      const ref = cfg.industries[s.industry].refPrice
-      if (!Number.isSafeInteger(a.price) || a.price < ref / 2 || a.price > ref * 2)
-        return fail('not_allowed', 'Giá bán phải là số nguyên đồng, từ 50% đến 200% giá tham chiếu')
+    case 'setItemPrice': {
+      const it = findItem(s, a.branchId, a.productId)
+      if (!it) return fail('unknown_target', 'Không tìm thấy món trong danh mục')
+      const ref = itemRefPrice(cfg, s, productOf(cfg, s.industry, a.productId))
+      if (!Number.isSafeInteger(a.price) || a.price < MIN_PRICE || a.price > ref * MAX_PRICE_MULT)
+        return fail('not_allowed', `Giá bán phải là số nguyên đồng, từ ${fmtVnd(MIN_PRICE)} đến ${fmtVnd(ref * MAX_PRICE_MULT)}`)
       return OK
     }
-    case 'setRestockTarget': {
-      if (!s.branches.some(b => b.id === a.branchId)) return fail('unknown_target', 'Không tìm thấy chi nhánh')
+    case 'setItemTarget': {
+      if (!findItem(s, a.branchId, a.productId)) return fail('unknown_target', 'Không tìm thấy món trong danh mục')
       if (cfg.industries[s.industry].perishable) return fail('not_allowed', 'Quán ăn nhập nguyên liệu theo lượng bán, không đặt mức tồn kho')
-      if (!Number.isSafeInteger(a.units) || a.units < 0) return fail('not_allowed', 'Mức tồn kho phải là số nguyên không âm')
+      if (!Number.isSafeInteger(a.units) || a.units < 0 || a.units > 1_000_000) return fail('not_allowed', 'Mức tồn kho phải là số nguyên từ 0 đến 1.000.000')
+      return OK
+    }
+    case 'addMenuItem': {
+      const b = s.branches.find(x => x.id === a.branchId)
+      if (!b) return fail('unknown_target', 'Không tìm thấy chi nhánh')
+      if (!cfg.products[s.industry].some(p => p.id === a.productId)) return fail('unknown_target', 'Không có món này')
+      if (b.menu.some(m => m.productId === a.productId)) return fail('not_allowed', 'Món đã có trong danh mục')
+      if (b.menu.length >= cfg.maxMenuItems[s.industry]) return fail('not_allowed', `Tối đa ${cfg.maxMenuItems[s.industry]} món mỗi chi nhánh`)
+      if (newItem(s, b, a.productId, cfg).stockValue > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
+      return OK
+    }
+    case 'removeMenuItem': {
+      const b = s.branches.find(x => x.id === a.branchId)
+      if (!b || !b.menu.some(m => m.productId === a.productId)) return fail('unknown_target', 'Không tìm thấy món trong danh mục')
+      if (b.menu.length <= 1) return fail('not_allowed', 'Danh mục phải còn ít nhất một món')
+      return OK
+    }
+    case 'setQuality': {
+      if (!s.branches.some(b => b.id === a.branchId)) return fail('unknown_target', 'Không tìm thấy chi nhánh')
+      if (!Number.isInteger(a.quality) || a.quality < 1 || a.quality > 5) return fail('not_allowed', 'Chất lượng từ mức 1 đến mức 5')
+      return OK
+    }
+    case 'setSupplier':
+      if (!s.branches.some(b => b.id === a.branchId)) return fail('unknown_target', 'Không tìm thấy chi nhánh')
+      if (!cfg.suppliers[a.supplier]) return fail('unknown_target', 'Không có nhà cung cấp này')
+      return OK
+    case 'setDelivery':
+      if (!s.branches.some(b => b.id === a.branchId)) return fail('unknown_target', 'Không tìm thấy chi nhánh')
+      return OK
+    case 'closeBranch': {
+      const r = canCloseBranch(s, a.branchId, cfg)
+      return r.ok ? OK : fail('not_allowed', r.message)
+    }
+    case 'setAdsBudget':
+      if (!Number.isSafeInteger(a.amount) || a.amount < 0 || a.amount > cfg.ads.maxBudget)
+        return fail('not_allowed', `Ngân sách quảng cáo từ 0 đến ${fmtVnd(cfg.ads.maxBudget)} mỗi tháng`)
+      return OK
+    case 'setLoyalty':
+      return OK
+    case 'setDelegate':
+      if (!cfg.delegates[a.delegate]) return fail('unknown_target', 'Không có vị trí này')
+      return OK
+    case 'scalePrices':
+      if (!Number.isFinite(a.pct) || a.pct < -50 || a.pct > 100) return fail('not_allowed', 'Mức điều chỉnh từ −50% đến +100%')
+      return OK
+    case 'changeSegment': {
+      if (!cfg.segments[a.segment]) return fail('unknown_target', 'Không có phân khúc này')
+      if (a.segment === s.segment) return fail('not_allowed', 'Đang ở phân khúc này')
+      if (segmentChangeCost(s, cfg) > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
       return OK
     }
     case 'takeLoan': {
@@ -85,6 +138,33 @@ export function canApply(s: GameState, a: PlayerAction, cfg: GameConfig): Check 
   }
 }
 
+/** Giá bán thấp nhất và bội số tối đa so với giá tham chiếu (giá gần như tự do). */
+export const MIN_PRICE = 1000
+export const MAX_PRICE_MULT = 100
+
+function findItem(s: GameState, branchId: string, productId: string): MenuItem | undefined {
+  return s.branches.find(b => b.id === branchId)?.menu.find(m => m.productId === productId)
+}
+
+/** Món mới: giá tham chiếu; bán lẻ nhập sẵn lô đầu bằng phần hàng ban đầu chia đều cho danh mục mặc định. */
+export function newItem(s: GameState, b: Branch, productId: string, cfg: GameConfig): MenuItem {
+  const p = productOf(cfg, s.industry, productId)
+  const m = makeMenuItem(cfg, s, p)
+  const ind = cfg.industries[s.industry]
+  if (ind.perishable) return m
+  const unit = itemUnitCost(cfg, s, b, p)
+  const units = Math.floor(ind.initialStockValue / cfg.defaultMenu[s.industry].length / unit)
+  return { ...m, stockUnits: units, stockValue: units * unit, restockTarget: units }
+}
+
+export function segmentChangeCost(s: GameState, cfg: GameConfig): Vnd {
+  return cfg.segmentChange.costPerBranch * s.branches.length
+}
+
+function mapBranch(s: GameState, id: string, f: (b: Branch) => Branch): GameState {
+  return { ...s, branches: s.branches.map(b => (b.id === id ? f(b) : b)) }
+}
+
 function log(s: GameState, label: string, cashImpact: Vnd): GameState {
   return { ...s, decisions: [...s.decisions, { turn: s.turn, label, cashImpact }] }
 }
@@ -109,14 +189,78 @@ export function applyAction(s: GameState, a: PlayerAction, cfg: GameConfig): Act
       n = applyEffects(n, ch.effects, t.branchId, cfg, t.title)
       return { ok: true, state: log(n, `${t.title}: ${ch.label}`, -ch.cashCost) }
     }
-    case 'setPrice': {
-      const n = { ...s, branches: s.branches.map(b => (b.id === a.branchId ? { ...b, price: a.price } : b)) }
+    case 'setItemPrice': {
       const b = s.branches.find(x => x.id === a.branchId)!
-      return { ok: true, state: log(n, `Đổi giá bán ${b.name} thành ${a.price.toLocaleString('vi-VN')} ₫`, 0) }
+      const n = mapBranch(s, a.branchId, x => ({ ...x, menu: x.menu.map(m => (m.productId === a.productId ? { ...m, price: a.price } : m)) }))
+      return { ok: true, state: log(n, `Đổi giá ${productOf(cfg, s.industry, a.productId).name} ở ${b.name} thành ${fmtVnd(a.price)}`, 0) }
     }
-    case 'setRestockTarget': {
-      const n = { ...s, branches: s.branches.map(b => (b.id === a.branchId ? { ...b, restockTarget: a.units } : b)) }
-      return { ok: true, state: log(n, `Đặt mức tồn kho ${a.units} đơn vị`, 0) }
+    case 'setItemTarget': {
+      const n = mapBranch(s, a.branchId, x => ({ ...x, menu: x.menu.map(m => (m.productId === a.productId ? { ...m, restockTarget: a.units } : m)) }))
+      return { ok: true, state: log(n, `Đặt mức tồn kho ${productOf(cfg, s.industry, a.productId).name}: ${a.units} đơn vị`, 0) }
+    }
+    case 'addMenuItem': {
+      const b = s.branches.find(x => x.id === a.branchId)!
+      const item = newItem(s, b, a.productId, cfg)
+      let n = mapBranch(s, a.branchId, x => ({ ...x, menu: [...x.menu, item] }))
+      n = { ...n, cash: n.cash - item.stockValue, monthFlows: { ...n.monthFlows, capex: n.monthFlows.capex + item.stockValue } }
+      return { ok: true, state: log(n, `Thêm ${productOf(cfg, s.industry, a.productId).name} vào ${b.name}`, -item.stockValue) }
+    }
+    case 'removeMenuItem': {
+      const b = s.branches.find(x => x.id === a.branchId)!
+      const item = b.menu.find(m => m.productId === a.productId)!
+      const back = mulPct(item.stockValue, cfg.expansion.liquidationBp)
+      let n = mapBranch(s, a.branchId, x => ({ ...x, menu: x.menu.filter(m => m.productId !== a.productId) }))
+      n = { ...n, cash: n.cash + back, monthFlows: { ...n.monthFlows, assetIn: n.monthFlows.assetIn + back, writeOff: n.monthFlows.writeOff + item.stockValue - back } }
+      return { ok: true, state: log(n, `Bỏ ${productOf(cfg, s.industry, a.productId).name} khỏi ${b.name}`, back) }
+    }
+    case 'setQuality': {
+      const b = s.branches.find(x => x.id === a.branchId)!
+      const n = mapBranch(s, a.branchId, x => ({ ...x, quality: a.quality, qualityStreak: a.quality < x.quality ? 0 : x.qualityStreak }))
+      return { ok: true, state: log(n, `Đặt chất lượng ${b.name} ở mức ${a.quality}`, 0) }
+    }
+    case 'setSupplier': {
+      const b = s.branches.find(x => x.id === a.branchId)!
+      const n = mapBranch(s, a.branchId, x => ({ ...x, supplier: a.supplier }))
+      return { ok: true, state: log(n, `${b.name} nhập hàng từ ${cfg.suppliers[a.supplier].name}`, 0) }
+    }
+    case 'setDelivery': {
+      const b = s.branches.find(x => x.id === a.branchId)!
+      const n = mapBranch(s, a.branchId, x => ({ ...x, delivery: a.on }))
+      return { ok: true, state: log(n, `${a.on ? 'Bật' : 'Tắt'} ${cfg.online[s.industry].name} ở ${b.name}`, 0) }
+    }
+    case 'closeBranch':
+      return { ok: true, state: closeBranch(s, a.branchId, cfg) }
+    case 'setAdsBudget':
+      return { ok: true, state: log({ ...s, adsBudget: a.amount }, `Ngân sách quảng cáo ${fmtVnd(a.amount)} mỗi tháng`, 0) }
+    case 'setLoyalty':
+      return { ok: true, state: log({ ...s, loyalty: a.on }, `${a.on ? 'Bật' : 'Tắt'} chương trình khách quen`, 0) }
+    case 'setDelegate': {
+      const d = cfg.delegates[a.delegate]
+      return { ok: true, state: log({ ...s, delegation: { ...s.delegation, [a.delegate]: a.on } }, `${a.on ? 'Thuê' : 'Thôi thuê'} ${d.name}`, 0) }
+    }
+    case 'scalePrices': {
+      const f = 1 + a.pct / 100
+      const n = { ...s, branches: s.branches.map(b => ({ ...b, menu: b.menu.map(m => ({ ...m, price: Math.max(MIN_PRICE, Math.round((m.price * f) / 1000) * 1000) })) })) }
+      return { ok: true, state: log(n, `Điều chỉnh giá toàn bộ danh mục ${a.pct > 0 ? '+' : ''}${a.pct}%`, 0) }
+    }
+    case 'changeSegment': {
+      const cost = segmentChangeCost(s, cfg)
+      const ratio = cfg.segments[a.segment].priceMult / cfg.segments[s.segment].priceMult
+      const q = cfg.segments[a.segment].startQuality
+      const round = (x: number) => Math.max(1000, Math.round((x * ratio) / 1000) * 1000)
+      const n: GameState = {
+        ...s,
+        segment: a.segment,
+        cash: s.cash - cost,
+        awareness: Math.max(0, s.awareness - cfg.segmentChange.awarenessLoss),
+        monthFlows: { ...s.monthFlows, spend: s.monthFlows.spend + cost },
+        branches: s.branches.map(b => ({ ...b, quality: q, qualityStreak: 0, menu: b.menu.map(m => ({ ...m, price: round(m.price) })) })),
+        competitors: s.competitors.map(c => ({
+          ...c, unitCost: Math.round(c.unitCost * ratio),
+          factors: { ...c.factors, price: round(c.factors.price), refPrice: round(c.factors.refPrice) },
+        })),
+      }
+      return { ok: true, state: log(n, `Chuyển sang phân khúc ${cfg.segments[a.segment].name}`, -cost) }
     }
     case 'takeLoan': {
       const p = loanPolicy(s, cfg)

@@ -3,7 +3,11 @@ import { currentDate, dateLabel } from '../../sim/types'
 import { maxTurns } from '../../sim/newGame'
 import { formatVnd } from '../format'
 
-export function TopBar({ state, onEndTurn }: { state: GameState; onEndTurn(): void }) {
+/**
+ * Thanh trên cùng. "Chạy tiếp" cho các tháng tự trôi (khoảng nửa giây một tháng) và tự dừng khi có việc
+ * cần quyết định; "Dừng" để dừng bất cứ lúc nào.
+ */
+export function TopBar({ state, running, onEndTurn, onRun, onStop }: { state: GameState; running: boolean; onEndTurn(): void; onRun(): void; onStop(): void }) {
   const last = state.history.at(-1)
   const profit = last?.total.profit ?? null
   const playing = state.status.kind === 'playing'
@@ -28,7 +32,12 @@ export function TopBar({ state, onEndTurn }: { state: GameState; onEndTurn(): vo
           <dd>{state.capacityLeft}</dd>
         </div>
       </dl>
-      <button className="btn primary" onClick={onEndTurn} disabled={!playing}>Kết thúc tháng</button>
+      <div className="turn-buttons">
+        {running
+          ? <button className="btn" onClick={onStop}>Dừng</button>
+          : <button className="btn" onClick={onRun} disabled={!playing}>Chạy tiếp</button>}
+        <button className="btn primary" onClick={onEndTurn} disabled={!playing || running}>Kết thúc tháng</button>
+      </div>
     </header>
   )
 }

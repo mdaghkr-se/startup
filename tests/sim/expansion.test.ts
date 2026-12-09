@@ -26,7 +26,7 @@ describe('departments', () => {
   })
   it('logistics opens on stock value alone', () => {
     const g = startMonth(game({ industry: 'retail' }), cfg)
-    const s = { ...g, branches: [{ ...g.branches[0], stockValue: 300_000_000 }] }
+    const s = { ...g, branches: [{ ...g.branches[0], menu: g.branches[0].menu.map((m, i) => ({ ...m, stockValue: i === 0 ? 300_000_000 : 0 })) }] }
     expect(canUnlockDept(s, 'logistics', cfg)).toEqual({ ok: true })
   })
   it('works through applyAction', () => {
@@ -37,13 +37,17 @@ describe('departments', () => {
 })
 
 describe('branches', () => {
-  it('opens a branch, charging the cost as capex', () => {
+  it('opens a branch, charging setup cost and a 2-month rent deposit as capex', () => {
     const s = { ...startMonth(game(), cfg), cash: 500_000_000 }
     const o = openBranch(s, 'center', cfg)
     expect(o.branches).toHaveLength(2)
     expect(o.branches[1].regionId).toBe('center')
-    expect(o.cash).toBe(300_000_000)
-    expect(o.monthFlows.capex).toBe(200_000_000)
+    // Trung tâm: tiền thuê 15tr × 2 = 30tr, cọc 2 tháng = 60tr; chi phí mở 200tr.
+    expect(o.branches[1].deposit).toBe(60_000_000)
+    expect(o.branches[1].managerWage).toBe(cfg.expansion.managerWage)
+    expect(o.branches[1].leaseEndTurn).toBe(s.turn + 24)
+    expect(o.cash).toBe(500_000_000 - 260_000_000)
+    expect(o.monthFlows.capex).toBe(260_000_000)
     const settled = settleMonth(o, cfg, getRuleSetById(o.ruleSetId))
     expect(Object.keys(settled.history.at(-1)!.byBranch)).toContain(o.branches[1].id)
   })

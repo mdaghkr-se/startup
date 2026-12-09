@@ -1,14 +1,16 @@
 import type { GameConfig } from './config'
 import type { Competitor, GameState, Vnd } from './types'
+import { branchStockValue } from './types'
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 
-/** Giá trị = tiền mặt + hàng tồn + công nợ phải thu − nợ vay + hệ số × max(0, lợi nhuận 12 tháng gần nhất). */
+/** Giá trị = tiền mặt + hàng tồn + công nợ phải thu + tiền cọc − nợ vay + hệ số × max(0, lợi nhuận 12 tháng gần nhất). */
 export function valuation(s: GameState, cfg: GameConfig): Vnd {
   const profit12 = sum(s.history.slice(-12).map(h => h.total.profit))
   return s.cash
-    + sum(s.branches.map(b => b.stockValue))
+    + sum(s.branches.map(branchStockValue))
     + sum(s.receivables.map(r => r.amount))
+    + sum(s.branches.map(b => b.deposit))
     - sum(s.loans.map(l => l.balance))
     + cfg.valuationMultiple * Math.max(0, profit12)
 }
@@ -29,4 +31,12 @@ export function rankings(s: GameState, cfg: GameConfig): RankingRow[] {
     })),
   ]
   return rows.sort((a, b) => b.value - a.value || Number(b.isPlayer) - Number(a.isPlayer))
+}
+
+/** Biên lợi nhuận 12 tháng gần nhất (lợi nhuận / doanh thu); 0 khi chưa đủ 12 tháng hoặc chưa có doanh thu. */
+export function margin12(s: GameState): number {
+  if (s.history.length < 12) return 0
+  const last = s.history.slice(-12)
+  const revenue = sum(last.map(h => h.total.revenue))
+  return revenue > 0 ? sum(last.map(h => h.total.profit)) / revenue : 0
 }

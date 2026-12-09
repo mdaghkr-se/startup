@@ -12,7 +12,8 @@ export interface GameApi {
   /** Lỗi khi kết thúc tháng (dữ liệu ván hỏng); ván giữ nguyên. */
   turnError: string | null
   dispatch(a: PlayerAction): ActionResult
-  endTurn(): void
+  /** Kết thúc tháng; trả về state mới, hoặc null nếu không kết thúc được. */
+  endTurn(): GameState | null
   newGame(o: NewGameOptions): void
   load(s: GameState): void
   quit(): void
@@ -30,16 +31,17 @@ export function useGame(cfg: GameConfig, initial: GameState | null, storage: Sav
     if (r.ok) setState(r.state)
     return r
   }, [state, cfg])
-  const endTurn = useCallback(() => {
-    if (!state) return
+  const endTurn = useCallback((): GameState | null => {
+    if (!state) return null
     let n: GameState
     try { n = simEndTurn(state, cfg) } catch {
       setTurnError('Không kết thúc được tháng: dữ liệu ván chơi bị hỏng. Hãy bắt đầu ván mới hoặc nhập một file lưu khác.')
-      return
+      return null
     }
     setTurnError(null)
     setState(n)
     persist(n)
+    return n
   }, [state, cfg, persist])
   const newGame = useCallback((o: NewGameOptions) => {
     const n = simNewGame(o, cfg)

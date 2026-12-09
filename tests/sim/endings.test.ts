@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { checkStatus, classifyEnding, buildEndingReport } from '../../src/sim/endings'
 import { valuation, rankings } from '../../src/sim/ranking'
 import { emptyStatement, finalize } from '../../src/sim/settlement'
+import { emptyChannels } from '../../src/sim/save'
 import { cfg, game } from './helpers'
 import type { GameState, MonthRecord, Statement } from '../../src/sim/types'
 
@@ -9,7 +10,7 @@ const st = (o: Partial<Statement>): Statement => finalize({ ...emptyStatement(),
 function rec(turn: number, o: Partial<MonthRecord> & { st?: Partial<Statement> } = {}): MonthRecord {
   const total = st(o.st ?? { revenue: 100, cogs: 40, opex: 50 })
   return { turn, date: { year: 2027, month: (turn % 12) + 1 }, ruleSetId: 'vn@2026-12', byBranch: { b1: total }, total, cashEnd: 0, inventory: 0,
-    receivables: 0, debt: 0, customers: 100, customerShare: 0.3, penalties: 0, loanMissed: false, events: [], ...o }
+    receivables: 0, debt: 0, customers: 100, customerShare: 0.3, penalties: 0, loanMissed: false, events: [], notices: [], byItem: {}, channels: emptyChannels(), ...o }
 }
 const months = (n: number, f: (i: number) => Partial<MonthRecord> & { st?: Partial<Statement> } = () => ({})) => Array.from({ length: n }, (_, i) => rec(i, f(i)))
 const broke = (patch: Partial<GameState>): GameState => ({ ...game(), turn: 7, cash: -1, ...patch })
@@ -82,8 +83,9 @@ describe('ending report and ranking', () => {
   })
   it('valuation follows the approved formula', () => {
     const s = { ...game(), cash: 100, receivables: [{ id: 'r', amount: 50, dueTurn: 3 }], loans: [{ id: 'l', principal: 30, balance: 30, ratePctYear: 12, termMonths: 12, startTurn: 0, missedInRow: 0 }],
-      branches: [{ ...game().branches[0], stockValue: 20 }], history: months(12, () => ({ st: { revenue: 100, cogs: 40, opex: 50 } })) }
-    expect(valuation(s, cfg)).toBe(100 + 20 + 50 - 30 + 3 * 120)
+      branches: [{ ...game().branches[0], deposit: 7, menu: game().branches[0].menu.map((m, i) => ({ ...m, stockValue: i === 0 ? 20 : 0 })) }], history: months(12, () => ({ st: { revenue: 100, cogs: 40, opex: 50 } })) }
+    // tiền mặt + hàng tồn + phải thu + cọc − nợ vay + 3 × lợi nhuận 12 tháng
+    expect(valuation(s, cfg)).toBe(100 + 20 + 50 + 7 - 30 + 3 * 120)
   })
   it('ranking is sorted by value with exactly one player row', () => {
     const r = rankings({ ...game(), history: months(3) }, cfg)

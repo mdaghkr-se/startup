@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import type { ActionResult, GameState, PlayerAction } from '../../sim/types'
 import type { GameConfig } from '../../sim/config'
-import { canApply, loanLimit, loanPolicy } from '../../sim/actions'
+import type { DelegateId, SegmentId } from '../../sim/types'
+import { canApply, loanLimit, loanPolicy, segmentChangeCost } from '../../sim/actions'
+import { openBranchPreview } from '../../sim/expansion'
+import { spanLimit } from '../../sim/settlement'
 import { formatVnd } from '../format'
 import { legalFormNote, ruleNote } from '../../sim/legal'
 import { rulesOf } from '../../sim/rules/rules'
@@ -21,8 +24,9 @@ function ActionButton({ state, cfg, action, label, act, onDone }: { state: GameS
 }
 
 /**
- * Điều hành: các quyết định không thuộc một việc cụ thể — giá bán, mức tồn kho, vay/trả nợ,
+ * Điều hành: các quyết định của cả doanh nghiệp — marketing, người làm thay, phân khúc, vay/trả nợ,
  * mở chi nhánh, mở phòng ban, chuyển hình thức pháp lý. Mọi kiểm tra đi qua canApply của phần mô phỏng.
+ * Giá bán, danh mục và đóng chi nhánh nằm ở tab Chi nhánh.
  */
 export function Operations({ state, cfg, act }: { state: GameState; cfg: GameConfig; act: Act }) {
   const ind = cfg.industries[state.industry]
@@ -35,13 +39,8 @@ export function Operations({ state, cfg, act }: { state: GameState; cfg: GameCon
   return (
     <div className="ops">
       {msg && <p className="notice" role="status">{msg}</p>}
-      <section className="panel">
-        <h2>Chi nhánh</h2>
-        <p className="muted small">Giá tham chiếu {formatVnd(ind.refPrice)}/{ind.unitName}; được đặt từ 50% đến 200% giá này.</p>
-        {state.branches.map(b => (
-          <BranchControls key={b.id} b={b} state={state} cfg={cfg} perishable={ind.perishable} unitName={ind.unitName} run={run} />
-        ))}
-      </section>
+      <Marketing state={state} cfg={cfg} run={run} />
+      <Delegation state={state} cfg={cfg} run={run} />
 
       <section className="panel">
         <h2>Vay vốn</h2>
@@ -68,11 +67,34 @@ export function Operations({ state, cfg, act }: { state: GameState; cfg: GameCon
 
       <section className="panel">
         <h2>Mở rộng</h2>
-        <p className="muted small">Mở chi nhánh tốn {formatVnd(ind.branchCost)}{state.legalForm === 'household' ? `; hộ kinh doanh mở tối đa ${cfg.legalForms.householdMaxBranches} điểm bán (quy ước của game, không phải quy định pháp luật)` : ''}.</p>
-        <div className="action-grid">
-          {cfg.regions.map(r => (
-            <ActionButton key={r.id} state={state} cfg={cfg} act={act} onDone={setMsg} action={{ kind: 'openBranch', regionId: r.id }} label={`Mở chi nhánh ở ${r.name}`} />
-          ))}
+        <p className="muted small">
+          Mỗi chi nhánh mới cần tiền mở, cọc mặt bằng {cfg.expansion.depositMonths} tháng tiền thuê{ind.perishable ? '' : ' và lô hàng đầu'}; từ chi nhánh thứ hai phải trả phụ cấp quản lý,
+          và chi phí trụ sở tăng nhanh hơn số chi nhánh. Hai chi nhánh cùng khu vực sẽ chia nhau khách.
+          Sức quản lý hiện tại: {spanLimit(state, cfg)} chi nhánh{state.legalForm === 'household' ? `; hộ kinh doanh mở tối đa ${cfg.legalForms.householdMaxBranches} điểm bán (quy ước của game, không phải quy định pháp luật)` : ''}.
+        </p>
+        <div className="table-scroll">
+          <table>
+            <caption className="sr-only">Chi phí mở chi nhánh theo khu vực</caption>
+            <thead><tr><th scope="col">Khu vực</th><th scope="col" className="num">Tiền cần ngay</th><th scope="col" className="num">Tiền thuê/tháng</th><th scope="col" className="num">Quản lý/tháng</th><th scope="col" className="num">Trụ sở tăng/tháng</th><th scope="col">Mở</th></tr></thead>
+            <tbody>{cfg.regions.map(r => {
+              const p = openBranchPreview(state, r.id, cfg)
+              const check = canApply(state, { kind: 'openBranch', regionId: r.id }, cfg)
+              const mine = state.branches.filter(b => b.regionId === r.id).length
+              return (
+                <tr key={r.id}>
+                  <th scope="row">{r.name}{mine ? <span className="small muted"> · đã có {mine}</span> : null}</th>
+                  <td className="num">{formatVnd(p.total)}</td>
+                  <td className="num">{formatVnd(p.rent)}</td>
+                  <td className="num">{formatVnd(p.managerWage)}</td>
+                  <td className="num">{formatVnd(p.overheadIncrease)}</td>
+                  <td>
+                    <button className="btn small" disabled={!check.ok} onClick={() => run({ kind: 'openBranch', regionId: r.id }, `Đã mở chi nhánh ở ${r.name}`)}>{`Mở ở ${r.name}`}</button>
+                    {!check.ok && <span className="reason">{check.message}</span>}
+                  </td>
+                </tr>
+              )
+            })}</tbody>
+          </table>
         </div>
         <h3>Phòng ban</h3>
         <div className="action-grid">
@@ -97,29 +119,75 @@ export function Operations({ state, cfg, act }: { state: GameState; cfg: GameCon
   )
 }
 
-function BranchControls({ b, state, cfg, perishable, unitName, run }: { b: GameState['branches'][number]; state: GameState; cfg: GameConfig; perishable: boolean; unitName: string; run(a: PlayerAction, ok: string): void }) {
-  const [price, setPrice] = useState(String(b.price))
-  const [stock, setStock] = useState(String(b.restockTarget))
-  const region = cfg.regions.find(r => r.id === b.regionId)!.name
+function Marketing({ state, cfg, run }: { state: GameState; cfg: GameConfig; run(a: PlayerAction, ok: string): void }) {
+  const [budget, setBudget] = useState(String(state.adsBudget))
+  const ch = state.history.at(-1)?.channels
+  const perCustomer = ch && ch.adsCustomers > 0 ? Math.round(ch.adsSpend / ch.adsCustomers) : null
+  const online = cfg.online[state.industry]
+  const loyaltyCost = cfg.loyalty.costPerBranch * state.branches.length
   return (
-    <div className="branch-ctl">
-      <h3>{b.name} · {region}{b.suspendedUntil !== null && b.suspendedFrom !== null && state.turn >= b.suspendedFrom && state.turn < b.suspendedUntil ? ' · đang bị đình chỉ' : ''}</h3>
+    <section className="panel">
+      <h2>Marketing</h2>
+      <p className="muted small">
+        Quảng cáo mạng xã hội nâng độ nhận biết thương hiệu (hiện {state.awareness}/100) cho mọi chi nhánh; chi càng nhiều thì hiệu quả mỗi đồng càng giảm,
+        và độ nhận biết tự giảm dần khi ngừng quảng cáo{state.depts.includes('marketing') ? '. Phòng Marketing đã mở: hiệu quả quảng cáo cao hơn.' : '.'}
+      </p>
       <div className="form-row">
-        <label>Giá bán mỗi {unitName} ({b.name})
-          <input inputMode="numeric" value={price} onChange={e => setPrice(e.target.value.replace(/\D/g, ''))} />
+        <label>Ngân sách quảng cáo mỗi tháng (đồng)
+          <input inputMode="numeric" value={budget} onChange={e => setBudget(e.target.value.replace(/\D/g, ''))} />
         </label>
-        <button className="btn" onClick={() => run({ kind: 'setPrice', branchId: b.id, price: Number(price || 0) }, `Đã đặt giá ${formatVnd(Number(price || 0))} cho ${b.name}`)}>Áp dụng giá</button>
+        <button className="btn" onClick={() => run({ kind: 'setAdsBudget', amount: Number(budget || 0) }, `Ngân sách quảng cáo ${formatVnd(Number(budget || 0))}/tháng`)}>Áp dụng ngân sách</button>
       </div>
-      {!perishable && (
-        <div className="form-row">
-          <label>Mức tồn kho mục tiêu, đơn vị ({b.name})
-            <input inputMode="numeric" value={stock} onChange={e => setStock(e.target.value.replace(/\D/g, ''))} />
-          </label>
-          <button className="btn" onClick={() => run({ kind: 'setRestockTarget', branchId: b.id, units: Number(stock || 0) }, `Đã đặt mức tồn kho ${Number(stock || 0)} đơn vị cho ${b.name}`)}>Áp dụng mức tồn kho</button>
-          <span className="muted small">Đang có {b.stockUnits} đơn vị ({formatVnd(b.stockValue)})</span>
-        </div>
+      {ch && ch.adsSpend > 0 && (
+        <p className="small">Tháng trước: chi {formatVnd(ch.adsSpend)}, thêm khoảng {ch.adsCustomers.toLocaleString('vi-VN')} khách nhờ độ nhận biết cao hơn mức nền{perCustomer !== null ? ` · khoảng ${formatVnd(perCustomer)} cho mỗi khách` : ''}.</p>
       )}
-    </div>
+      <label className="check">
+        <input type="checkbox" checked={state.loyalty} onChange={e => run({ kind: 'setLoyalty', on: e.target.checked }, e.target.checked ? 'Đã bật chương trình khách quen' : 'Đã tắt chương trình khách quen')} />
+        Chương trình khách quen (tích điểm): sức hút +{Math.round(cfg.loyalty.bonus * 100)}%, tốn {formatVnd(loyaltyCost)}/tháng cho {state.branches.length} chi nhánh
+      </label>
+      <p className="muted small">{online.name} bật riêng cho từng chi nhánh ở tab Chi nhánh. Tháng trước: {ch ? `${ch.onlineOrders.toLocaleString('vi-VN')} đơn online, hoa hồng ${formatVnd(ch.onlineCommission)}` : 'chưa có số liệu'}.</p>
+    </section>
+  )
+}
+
+function Delegation({ state, cfg, run }: { state: GameState; cfg: GameConfig; run(a: PlayerAction, ok: string): void }) {
+  return (
+    <section className="panel">
+      <h2>Người làm thay</h2>
+      <p className="muted small">Giao các việc định kỳ cho người làm thay: việc được giao tự xử lý đầu tháng nếu đủ tiền, không tốn sức xử lý của trụ sở.</p>
+      {(Object.keys(cfg.delegates) as DelegateId[]).map(id => {
+        const d = cfg.delegates[id]
+        const fee = id === 'accounting' && state.legalForm !== 'household' ? 0 : d.monthly
+        return (
+          <label key={id} className="check">
+            <input type="checkbox" checked={state.delegation[id]} onChange={e => run({ kind: 'setDelegate', delegate: id, on: e.target.checked }, e.target.checked ? `Đã thuê ${d.name}` : `Đã thôi thuê ${d.name}`)} />
+            <span><strong>{d.name}</strong> · {fee > 0 ? `${formatVnd(fee)}/tháng` : 'không tính thêm phí'} — {d.description}</span>
+          </label>
+        )
+      })}
+      <SegmentChange state={state} cfg={cfg} run={run} />
+    </section>
+  )
+}
+
+function SegmentChange({ state, cfg, run }: { state: GameState; cfg: GameConfig; run(a: PlayerAction, ok: string): void }) {
+  const others = (Object.keys(cfg.segments) as SegmentId[]).filter(x => x !== state.segment)
+  const [to, setTo] = useState<SegmentId>(others[0])
+  const check = canApply(state, { kind: 'changeSegment', segment: to }, cfg)
+  return (
+    <>
+      <h3>Phân khúc: {cfg.segments[state.segment].name}</h3>
+      <div className="form-row">
+        <label>Chuyển sang
+          <select value={to} onChange={e => setTo(e.target.value as SegmentId)}>
+            {others.map(x => <option key={x} value={x}>{cfg.segments[x].name}</option>)}
+          </select>
+        </label>
+        <button className="btn" disabled={!check.ok} onClick={() => run({ kind: 'changeSegment', segment: to }, `Đã chuyển sang phân khúc ${cfg.segments[to].name}`)}>Chuyển phân khúc · {formatVnd(segmentChangeCost(state, cfg))}</button>
+        {!check.ok && <span className="reason">{check.message}</span>}
+      </div>
+      <p className="muted small">Sửa sang {formatVnd(cfg.segmentChange.costPerBranch)} mỗi chi nhánh; giá bán đổi theo tỷ lệ giá của phân khúc mới, chất lượng về mức chuẩn của phân khúc, độ nhận biết giảm {cfg.segmentChange.awarenessLoss} điểm vì mất một phần khách quen.</p>
+    </>
   )
 }
 

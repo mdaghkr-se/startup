@@ -17,7 +17,8 @@ export function MonthPanel({ state, cfg }: { state: GameState; cfg: GameConfig }
       <h2 id="month-title">Tháng này</h2>
       {state.monthEvents.length > 0
         ? <ul className="events">{state.monthEvents.map(e => <li key={e}>{e}</li>)}</ul>
-        : <p className="muted">Không có sự kiện đặc biệt.</p>}
+        : <p className="muted">Không có biến động đặc biệt.</p>}
+      {state.monthNotices.length > 0 && <ul className="events muted small">{state.monthNotices.map(e => <li key={e}>{e}</li>)}</ul>}
       <dl className="kv">
         <dt>Việc đang chờ</dt><dd>{open} việc, {dueNow} việc hết hạn cuối tháng này</dd>
         <dt>Công nợ phải thu</dt><dd>{formatVnd(receivables)}</dd>
@@ -31,10 +32,10 @@ export function MonthPanel({ state, cfg }: { state: GameState; cfg: GameConfig }
         {state.branches.map(b => {
           const region = cfg.regions.find(r => r.id === b.regionId)!
           const st = state.history.at(-1)?.byBranch[b.id]
-          return <li key={b.id}><strong>{b.name}</strong> · {region.name}{st ? ` · doanh thu ${shortVnd(st.revenue)}` : ''}</li>
+          return <li key={b.id}><strong>{b.name}</strong> · {region.name}{st ? ` · doanh thu ${shortVnd(st.revenue)} · lợi nhuận ${shortVnd(st.profit)}` : ''}</li>
         })}
       </ul>
-      <p className="muted small">Bấm vào một phòng trên sơ đồ để xử lý việc của phòng đó.</p>
+      <p className="muted small">Bấm vào một phòng trên sơ đồ để xử lý việc của phòng đó. Xem chi tiết từng chi nhánh ở tab Chi nhánh.</p>
     </section>
   )
 }

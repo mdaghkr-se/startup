@@ -1,10 +1,12 @@
 import type { GameConfig } from './config'
-import type { Branch, Competitor, GameState, MonthRecord, Payable, Receivable, Statement, TaxDue } from './types'
-import { currentDate } from './types'
+import type { Branch, ChannelStats, Competitor, GameState, ItemStat, MonthRecord, Payable, Receivable, Statement, TaxDue, Vnd } from './types'
+import { branchStockValue, currentDate } from './types'
+import type { ProductConfig } from './config/products'
+import { itemUnitCost, itemWeights, priceIndex, menuFit, productOf } from './catalog'
 import type { RuleSet } from './rules/rules'
 import { companyTax, householdQuarterTax } from './rules/rules'
-import { mulPct, mulReal } from './money'
-import { qualityScore, unitCostAt } from './newGame'
+import { mulPct } from './money'
+import { qualityScore } from './newGame'
 import { attraction, regionDemand, splitCustomers } from './market'
 
 export const emptyStatement = (): Statement => ({ revenue: 0, cogs: 0, opex: 0, interest: 0, taxExpense: 0, profit: 0, cashIn: 0, cashOut: 0, netCash: 0 })
@@ -33,10 +35,66 @@ export function branchPerk(s: GameState, b: Branch, cfg: GameConfig): number {
   return p.kind === 'loyalty' && b.quality >= p.minQuality && b.qualityStreak >= p.streak ? p.bonus : 0
 }
 
+/** Số chi nhánh quản lý tốt được: nền + phòng Nhân sự + Quản lý vận hành + phòng Kho vận. */
+export function spanLimit(s: GameState, cfg: GameConfig): number {
+  const sp = cfg.expansion.span
+  return sp.base + (s.depts.includes('hr') ? sp.hrDept : 0) + (s.delegation.operations ? sp.operationsDelegate : 0) + (s.depts.includes('logistics') ? sp.logisticsDept : 0)
+}
+
+/** Phần sức hút mất đi khi có nhiều chi nhánh hơn sức quản lý. */
+export function spanPenalty(s: GameState, cfg: GameConfig): number {
+  const over = Math.max(0, s.branches.length - spanLimit(s, cfg))
+  return Math.min(cfg.expansion.maxSpanPenalty, over * cfg.expansion.spanPenaltyPerBranch)
+}
+
+/** Độ nhận biết cộng thêm trong tháng nhờ quảng cáo: tỷ lệ với căn bậc hai ngân sách (triệu đồng). */
+export function adsAwarenessGain(s: GameState, cfg: GameConfig): number {
+  if (s.adsBudget <= 0) return 0
+  const mult = s.depts.includes('marketing') ? cfg.ads.marketingDeptMult : 1
+  return cfg.ads.awarenessPerSqrtMillion * Math.sqrt(s.adsBudget / 1_000_000) * mult
+}
+
+/** Chi phí trụ sở tăng nhanh hơn số chi nhánh: hệ số × (số chi nhánh − 1)^1,5. */
+export function hqOverhead(s: GameState, cfg: GameConfig): Vnd {
+  const n = Math.max(0, s.branches.length - 1)
+  return Math.round(cfg.expansion.overheadPerBranch * Math.pow(n, cfg.expansion.overheadExponent))
+}
+
+/** Phí người làm thay mỗi tháng. Công ty đã trả phí kế toán nên dịch vụ kế toán không tính thêm. */
+export function delegationCost(s: GameState, cfg: GameConfig): Vnd {
+  let c = 0
+  if (s.delegation.accounting && s.legalForm === 'household') c += cfg.delegates.accounting.monthly
+  if (s.delegation.operations) c += cfg.delegates.operations.monthly
+  return c
+}
+
+/** Chi phí cố định mỗi tháng (ước tính, dùng cho cảnh báo tiền mặt). */
+export function monthlyFixedCost(s: GameState, cfg: GameConfig): Vnd {
+  const branches = s.branches.reduce((a, b) => a + b.rent + b.staff * b.wage + b.utilities + b.managerWage, 0)
+  const loans = s.loans.reduce((a, l) => a + Math.round((l.balance * l.ratePctYear) / 100 / 12) + Math.min(l.balance, Math.ceil(l.principal / l.termMonths)), 0)
+  const accounting = s.legalForm === 'household' ? 0 : cfg.legalForms.companyAccountingMonthly
+  return branches + loans + accounting + hqOverhead(s, cfg) + delegationCost(s, cfg) + s.adsBudget + (s.loyalty ? cfg.loyalty.costPerBranch * s.branches.length : 0)
+}
+
+function attractionWeights(s: GameState, cfg: GameConfig): GameConfig['attractionWeights'] {
+  const seg = cfg.segments[s.segment]
+  return { ...cfg.attractionWeights, price: seg.priceWeight, quality: seg.qualityWeight }
+}
+
+/** Sức hút của một chi nhánh: điểm giá theo giá bình quân của danh mục, chất lượng (cả nhà cung cấp), và mức hợp thị hiếu của danh mục. */
+export function branchAttraction(s: GameState, b: Branch, cfg: GameConfig, awareness = s.awareness): number {
+  if (b.menu.length === 0) return 0
+  const month = currentDate(s).month
+  const pi = priceIndex(s, cfg, b, month)
+  const quality = Math.max(1, Math.min(100, qualityScore(b.quality) + cfg.suppliers[b.supplier].qualityBonus))
+  const perk = branchPerk(s, b, cfg) + (s.loyalty ? cfg.loyalty.bonus : 0)
+  const a = attraction({ price: pi.price, refPrice: pi.ref, quality, location: b.location, awareness, service: b.service, perk }, attractionWeights(s, cfg))
+  return a * (0.5 + 0.5 * menuFit(s, cfg, b, month)) * (1 - spanPenalty(s, cfg))
+}
+
 /** Chia khách cho chi nhánh của người chơi và đối thủ ở từng khu vực. */
-export function allocateCustomers(s: GameState, cfg: GameConfig): { branch: Record<string, number>; competitor: Record<string, number>; demandWherePresent: number } {
-  const w = cfg.attractionWeights
-  const ref = cfg.industries[s.industry].refPrice
+export function allocateCustomers(s: GameState, cfg: GameConfig, awareness = s.awareness): { branch: Record<string, number>; competitor: Record<string, number>; demandWherePresent: number } {
+  const w = attractionWeights(s, cfg)
   const boost = modMult(s, 'competitorBoost')
   const branch: Record<string, number> = {}
   const competitor: Record<string, number> = {}
@@ -50,7 +108,7 @@ export function allocateCustomers(s: GameState, cfg: GameConfig): { branch: Reco
     const demand = regionDemand(s, region.id, cfg)
     if (bs.length) demandWherePresent += demand
     const att = [
-      ...active.map(b => attraction({ price: b.price, refPrice: ref, quality: qualityScore(b.quality), location: b.location, awareness: s.awareness, service: b.service, perk: branchPerk(s, b, cfg) }, w)),
+      ...active.map(b => branchAttraction(s, b, cfg, awareness)),
       ...cs.map(c => attraction(c.factors, w) * c.scale * boost),
     ]
     const split = splitCustomers(demand, att)
@@ -58,6 +116,17 @@ export function allocateCustomers(s: GameState, cfg: GameConfig): { branch: Reco
     cs.forEach((c, i) => { competitor[c.id] = split[active.length + i] })
   }
   return { branch, competitor, demandWherePresent }
+}
+
+/** Phần hàng nhà cung cấp giao được trong tháng (1 = đủ). */
+export function supplyMult(s: GameState, branchId: string): number {
+  return s.modifiers.filter(m => m.kind === 'supplyPct' && m.untilTurn >= s.turn && (m.branchId === null || m.branchId === branchId))
+    .reduce((a, m) => a * (1 + m.pct / 100), 1)
+}
+
+/** Tỷ lệ hao hụt nguyên liệu của quán ăn: nền 3%, cộng 1,5% cho mỗi món quá 4 món, cộng hao hụt riêng của món và nhà cung cấp. */
+export function wasteRate(b: Branch, p: ProductConfig, cfg: GameConfig): number {
+  return Math.max(0, 0.03 + 0.015 * Math.max(0, b.menu.length - 4) + ((p.wasteBp ?? 0) + cfg.suppliers[b.supplier].wasteBp) / 10000)
 }
 
 const quarterEnd = (month: number, every: number) => month % every === 0
@@ -75,47 +144,94 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
   let cash = s0.cash
   const cogsMult = modMult(s0, 'cogsPct')
   const credit = s0.supplierCreditUntil >= t
-  const alloc = allocateCustomers(s0, cfg)
+  const gain = adsAwarenessGain(s0, cfg)
+  const awareness = Math.min(100, s0.awareness + gain)
+  const alloc = allocateCustomers(s0, cfg, awareness)
+  // Khách nhờ quảng cáo: so với khi độ nhận biết chỉ ở mức nền (quảng cáo là nguồn duy nhất đẩy độ nhận biết lên trên mức nền).
+  let adsCustomers = 0
+  if (awareness > cfg.awareness.start) {
+    const without = allocateCustomers(s0, cfg, cfg.awareness.start)
+    adsCustomers = Object.keys(alloc.branch).reduce((a, k) => a + Math.max(0, alloc.branch[k] - (without.branch[k] ?? 0)), 0)
+  }
+  const online = cfg.online[s0.industry]
+  const rainy = online.rainMonths.includes(date.month)
   const byBranch: Record<string, Statement> = {}
+  const byItem: Record<string, ItemStat[]> = {}
   const receivables: Receivable[] = [...s0.receivables]
   const payables: Payable[] = []
   let customers = 0
+  let onlineOrders = 0
+  let onlineCommission = 0
+  let managerWages = 0
+  const loyaltyPerBranch = s0.loyalty ? cfg.loyalty.costPerBranch : 0
 
   const branches: Branch[] = s0.branches.map(b0 => {
     const st = emptyStatement()
-    const b = { ...b0 }
-    const c = alloc.branch[b.id] ?? 0
-    customers += c
-    const unit = mulReal(unitCostAt(cfg, s0.industry, b.quality), cogsMult)
-    let sold = c
+    const b: Branch = { ...b0, menu: b0.menu.map(m => ({ ...m })) }
+    const suspended = isSuspended(b, t)
+    const dine = alloc.branch[b.id] ?? 0
+    const web = b.delivery && !suspended ? Math.round(dine * online.extraShare * (rainy ? online.rainBoost : 1)) : 0
+    const wanted = dine + web
+    const supply = supplyMult(s0, b.id)
+    const split = splitCustomers(wanted, b.menu.length ? itemWeights(s0, cfg, b, date.month) : [])
     let purchase = 0
-    if (ind.perishable) {
-      st.cogs = sold * unit
-      purchase = st.cogs
-    } else {
-      sold = Math.min(c, b.stockUnits)
-      st.cogs = sold === b.stockUnits ? b.stockValue : Math.round((b.stockValue * sold) / Math.max(1, b.stockUnits))
-      b.stockUnits -= sold
-      b.stockValue -= st.cogs
-      if (b.restockTarget > b.stockUnits && !isSuspended(b, t)) {
-        const units = b.restockTarget - b.stockUnits
-        purchase = units * unit
-        b.stockUnits += units
-        b.stockValue += purchase
+    let sold = 0
+    const stats: ItemStat[] = b.menu.map((m, i) => {
+      const p = productOf(cfg, s0.industry, m.productId)
+      const unit = itemUnitCost(cfg, s0, b, p, cogsMult)
+      const demand = split[i] ?? 0
+      const avail = Math.round(demand * supply)
+      let units = avail
+      let cogs = 0
+      if (ind.perishable) {
+        cogs = Math.round(units * unit * (1 + wasteRate(b, p, cfg)))
+        purchase += cogs
+      } else {
+        units = Math.min(avail, m.stockUnits)
+        cogs = units === m.stockUnits ? m.stockValue : Math.round((m.stockValue * units) / Math.max(1, m.stockUnits))
+        m.stockUnits -= units
+        m.stockValue -= cogs
+        // Hàng hỏng, hết hạn hoặc phải giảm giá trên phần còn tồn.
+        const spoilBp = Math.max(0, (p.spoilBp ?? 0) + cfg.suppliers[b.supplier].wasteBp)
+        const spoiled = Math.round((m.stockValue * spoilBp) / 10000)
+        if (spoiled > 0 && m.stockUnits > 0) {
+          const lostUnits = Math.round((m.stockUnits * spoiled) / Math.max(1, m.stockValue))
+          m.stockUnits = Math.max(0, m.stockUnits - lostUnits)
+          m.stockValue -= spoiled
+          cogs += spoiled
+        }
+        if (m.restockTarget > m.stockUnits && !suspended) {
+          const add = (m.restockTarget - m.stockUnits) * unit
+          purchase += add
+          m.stockValue += add
+          m.stockUnits = m.restockTarget
+        }
       }
-    }
-    st.revenue = sold * b.price
+      sold += units
+      const revenue = units * m.price
+      return { productId: m.productId, units, revenue, cogs, lostUnits: demand - units }
+    })
+    customers += sold
+    st.revenue = stats.reduce((a, x) => a + x.revenue, 0)
+    st.cogs = stats.reduce((a, x) => a + x.cogs, 0)
+    const webShare = wanted > 0 ? web / wanted : 0
+    const commission = Math.round(st.revenue * webShare * online.commissionBp / 10000)
+    const packaging = Math.round(st.revenue * webShare * online.packagingBp / 10000)
+    onlineOrders += Math.round(sold * webShare)
+    onlineCommission += commission
+    managerWages += b.managerWage
     const onCredit = mulPct(st.revenue, ind.creditShareBp)
     if (onCredit > 0) receivables.push({ id: id('r'), amount: onCredit, dueTurn: t + ind.creditMonths })
     st.cashIn = st.revenue - onCredit
     if (credit && purchase > 0) payables.push({ id: id('p'), amount: purchase, dueTurn: t + 1 })
     else st.cashOut += purchase
-    st.opex = b.rent + b.staff * b.wage + b.utilities
+    st.opex = b.rent + b.staff * b.wage + b.utilities + b.managerWage + commission + packaging + loyaltyPerBranch
     st.cashOut += st.opex
-    const p = ind.perk
-    b.qualityStreak = p.kind === 'loyalty' && b.quality >= p.minQuality ? b.qualityStreak + 1 : 0
+    const pk = ind.perk
+    b.qualityStreak = pk.kind === 'loyalty' && b.quality >= pk.minQuality ? b.qualityStreak + 1 : 0
     cash += st.cashIn - st.cashOut
     byBranch[b.id] = st
+    byItem[b.id] = stats
     return b
   })
 
@@ -123,9 +239,16 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
   const hq = emptyStatement()
   const f = s0.monthFlows
   // Các khoản đã chi, thu trong tháng (tiền mặt đã thay đổi lúc thực hiện).
-  hq.opex += f.spend + f.discounts + f.lateInterest
+  hq.opex += f.spend + f.discounts + f.lateInterest + f.writeOff
   hq.cashOut += f.spend + f.capex + f.repaid + f.discounts
-  hq.cashIn += f.collected + f.loanIn
+  hq.cashIn += f.collected + f.loanIn + f.assetIn
+  // Quảng cáo, người làm thay, chi phí trụ sở theo quy mô.
+  const overhead = hqOverhead(s0, cfg)
+  const delegation = delegationCost(s0, cfg)
+  const hqRunning = s0.adsBudget + overhead + delegation
+  hq.opex += hqRunning
+  hq.cashOut += hqRunning
+  cash -= hqRunning
   // Chi phí phòng ban mở thêm và kế toán của công ty.
   const deptCost = cfg.departments.filter(d => !d.unlockedAtStart && s0.depts.includes(d.id)).reduce((a, d) => a + (d.unlock?.monthly ?? 0), 0)
   const accounting = s0.legalForm === 'household' ? 0 : cfg.legalForms.companyAccountingMonthly
@@ -218,7 +341,7 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
     byBranch,
     total,
     cashEnd: cash,
-    inventory: branches.reduce((a, b) => a + b.stockValue, 0),
+    inventory: branches.reduce((a, b) => a + branchStockValue(b), 0),
     receivables: keptReceivables.reduce((a, r) => a + r.amount, 0),
     debt: loans.reduce((a, l) => a + l.balance, 0),
     customers,
@@ -226,6 +349,13 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
     penalties,
     loanMissed,
     events: s0.monthEvents,
+    notices: s0.monthNotices,
+    byItem,
+    channels: {
+      adsSpend: s0.adsBudget, adsCustomers, onlineOrders, onlineCommission,
+      loyaltyCost: loyaltyPerBranch * s0.branches.length, delegationCost: delegation, overhead, managerWages,
+      spanPenalty: spanPenalty(s0, cfg),
+    } satisfies ChannelStats,
   }
   return {
     ...s0,
@@ -239,7 +369,7 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
     competitors,
     pendingFines: [],
     ytdRevenue: ytd,
-    awareness: Math.round(cfg.awareness.start + (s0.awareness - cfg.awareness.start) * cfg.awareness.decay),
+    awareness: Math.round(cfg.awareness.start + (awareness - cfg.awareness.start) * cfg.awareness.decay),
     history: [...s0.history, record],
   }
 }

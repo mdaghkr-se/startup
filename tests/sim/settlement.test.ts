@@ -9,13 +9,21 @@ import type { GameConfig } from '../../src/sim/config'
 const rulesOf = (s: GameState) => getRuleSetById(s.ruleSetId)
 const settle = (s: GameState, c: GameConfig = cfg) => settleMonth(s, c, rulesOf(s))
 
-/** Bán lẻ không đối thủ, không chi phí cố định: 500 đơn × 200.000 ₫, bán chịu 100%, nhập lại 500 đơn giá 120.000 ₫ trả tiền ngay. */
-function creditSale(): [GameState, GameConfig] {
+/** Cấu hình thử: bán lẻ một nhóm hàng giá 200.000 ₫, giá vốn 60%, không hư hỏng, nhà cung cấp không bao giờ giao thiếu. */
+function oneItemRetail(): GameConfig {
   const c: GameConfig = structuredClone(cfg)
   c.industries.retail.creditShareBp = 10000
-  c.industries.retail.cogsBp = 6000
+  c.products.retail = [{ id: 'do_kho', name: 'Hàng', refPrice: 200_000, costBp: 6000, popularity: 1, season: 'flat' }]
+  for (const k of Object.keys(c.suppliers) as (keyof typeof c.suppliers)[]) c.suppliers[k].shortageBp = 0
+  c.trends.chanceBp = 0
+  return c
+}
+
+/** Bán lẻ không đối thủ, không chi phí cố định: 500 đơn × 200.000 ₫, bán chịu 100%, nhập lại 500 đơn giá 120.000 ₫ trả tiền ngay. */
+function creditSale(): [GameState, GameConfig] {
+  const c = oneItemRetail()
   const g = game({ industry: 'retail' })
-  const b = { ...g.branches[0], rent: 0, wage: 0, utilities: 0, stockUnits: 500, stockValue: 60_000_000, restockTarget: 500, price: 200_000 }
+  const b = { ...g.branches[0], rent: 0, wage: 0, utilities: 0, menu: [{ productId: 'do_kho', price: 200_000, stockUnits: 500, stockValue: 60_000_000, restockTarget: 500 }] }
   const s = { ...startMonth({ ...g, competitors: [], branches: [b] }, c), tasks: [], cash: 100_000_000, cashMonthStart: 100_000_000 }
   return [s, c]
 }
@@ -65,10 +73,11 @@ describe('settleMonth', () => {
     expect(out.loans[0].balance).toBe(110_000_000)
   })
   it('cash ending at exactly zero is computed exactly', () => {
+    const c = oneItemRetail()
     const g = game({ industry: 'retail' })
-    const b = { ...g.branches[0], rent: 20_000_000, wage: 0, utilities: 0, stockUnits: 0, stockValue: 0, restockTarget: 0 }
-    const s = { ...startMonth({ ...g, competitors: [], branches: [b] }, cfg), tasks: [], cash: 20_000_000, cashMonthStart: 20_000_000 }
-    expect(settle(s).cash).toBe(0)
+    const b = { ...g.branches[0], rent: 20_000_000, wage: 0, utilities: 0, menu: [{ productId: 'do_kho', price: 200_000, stockUnits: 0, stockValue: 0, restockTarget: 0 }] }
+    const s = { ...startMonth({ ...g, competitors: [], branches: [b] }, c), tasks: [], cash: 20_000_000, cashMonthStart: 20_000_000 }
+    expect(settle(s, c).cash).toBe(0)
   })
   it('household under the threshold owes no VAT or PIT at quarter end', () => {
     const s = startMonth(game(), cfg) // tháng 12: cuối quý
@@ -78,7 +87,7 @@ describe('settleMonth', () => {
   })
   it('household above the threshold accrues a tax due at quarter end, payable next month', () => {
     const s0 = startMonth(game(), cfg)
-    const s = { ...s0, ytdRevenue: 0, history: [], branches: [{ ...s0.branches[0], price: 45_000 }] }
+    const s = { ...s0, ytdRevenue: 0, history: [] }
     const big: GameConfig = structuredClone(cfg); big.industries.restaurant.baseDemand = 60_000
     const out = settle({ ...s, competitors: [] }, big)
     const m = out.history.at(-1)!

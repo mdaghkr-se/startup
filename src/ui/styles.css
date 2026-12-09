@@ -207,3 +207,24 @@ label.grow { flex: 1; min-width: 240px; }
 }
 
 .disclaimer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: .82rem; }
+
+/* v2: chạy tiếp, chi nhánh, thị trường */
+.turn-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.notice.warn { border-color: var(--warn); }
+.notice ul { margin: 4px 0 0; padding-left: 20px; }
+.advice { background: var(--surface-2); border-radius: var(--radius); padding: 8px 14px; margin: 8px 0 12px; }
+.advice h3 { margin: 4px 0; }
+.advice ul { margin: 0; padding-left: 20px; }
+.table-scroll { overflow-x: auto; }
+.inline-form { display: flex; gap: 6px; align-items: center; }
+.inline-form input { width: 9ch; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+.tag.good, td.good { color: var(--good); }
+.tag.bad { color: var(--bad); }
+.tag.good, .tag.bad { border: 1px solid currentColor; }
+tr.selected th, tr.selected td { background: var(--surface-2); }
+label.check { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; margin: 8px 0; }
+label.check input { margin-top: 3px; flex: none; }
+.region { margin: 12px 0 18px; }
+.region h3 { margin-bottom: 2px; }
+.neg { color: var(--bad); }

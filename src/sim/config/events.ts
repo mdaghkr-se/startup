@@ -22,9 +22,3 @@ export const events: EventConfig[] = [
 ]
 
 export const monthlyEventChanceBp = 3500
-
-export interface SeasonConfig { months: number[]; title: string; icon: string; demandPct: number }
-export const seasons: SeasonConfig[] = [
-  { months: [2], title: 'Mùa Tết: khách tăng 40%', icon: 'sparkles', demandPct: 40 },
-  { months: [7, 8, 9], title: 'Mùa mưa: khách giảm 10%', icon: 'cloud-rain', demandPct: -10 },
-]

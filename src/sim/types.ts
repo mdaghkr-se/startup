@@ -3,6 +3,9 @@ import type { Vnd } from './money'
 export type { Vnd } from './money'
 
 export type IndustryId = 'restaurant' | 'retail'
+export type SegmentId = 'budget' | 'mid' | 'premium'
+export type SupplierId = 'market' | 'distributor' | 'premium'
+export type DelegateId = 'accounting' | 'operations'
 export type DeptId = 'purchasing' | 'premises' | 'legal' | 'finance' | 'hr' | 'marketing' | 'logistics'
 export type LegalForm = 'household' | 'sole_proprietorship' | 'llc_single' | 'llc_multi' | 'joint_stock' | 'partnership'
 export type EndingId =
@@ -52,6 +55,7 @@ export type Effect =
   | { kind: 'inspection'; check: PermitId | 'einvoice'; fine: Vnd }
   | { kind: 'fine'; amount: Vnd; reason: string }
   | { kind: 'violation'; reason: string }
+  | { kind: 'leaseRenew'; months: number }
 
 export type PermitId = 'food_safety'
 
@@ -80,11 +84,21 @@ export interface Task {
 }
 
 export interface Modifier {
-  kind: 'cogsPct' | 'demandPct' | 'competitorBoost'
+  kind: 'cogsPct' | 'demandPct' | 'competitorBoost' | 'supplyPct'
   pct: number
   untilTurn: number
   branchId: string | null
   label: string
+}
+
+/** Một món (quán ăn) hoặc một nhóm hàng (bán lẻ) trong danh mục của chi nhánh. */
+export interface MenuItem {
+  productId: string
+  price: Vnd
+  /** Bán lẻ: số đơn vị tồn, tổng giá vốn của chúng, và mức tồn kho tự nhập lại mỗi tháng. Quán ăn để 0. */
+  stockUnits: number
+  stockValue: Vnd
+  restockTarget: number
 }
 
 export interface Branch {
@@ -92,7 +106,16 @@ export interface Branch {
   name: string
   regionId: string
   openedTurn: number
-  price: Vnd
+  menu: MenuItem[]
+  supplier: SupplierId
+  /** Bán qua app giao đồ ăn hoặc sàn thương mại điện tử. */
+  delivery: boolean
+  /** Tiền cọc mặt bằng (tài sản, không phải chi phí). */
+  deposit: Vnd
+  /** Lượt hợp đồng thuê hết hạn. */
+  leaseEndTurn: number
+  /** Lương quản lý chi nhánh (0 với chi nhánh đầu tiên do chủ tự quản lý). */
+  managerWage: Vnd
   quality: number // 1..5
   qualityStreak: number
   location: number // 0..100
@@ -101,10 +124,6 @@ export interface Branch {
   wage: Vnd
   rent: Vnd
   utilities: Vnd
-  /** Bán lẻ: số đơn vị hàng tồn và tổng giá vốn của chúng. */
-  stockUnits: number
-  stockValue: Vnd
-  restockTarget: number
   /** Đình chỉ trong các lượt [suspendedFrom, suspendedUntil). */
   suspendedFrom: number | null
   suspendedUntil: number | null
@@ -149,6 +168,32 @@ export interface Statement {
   netCash: Vnd
 }
 
+export interface ItemStat {
+  productId: string
+  /** Số suất hoặc đơn bán được. */
+  units: number
+  revenue: Vnd
+  cogs: Vnd
+  /** Khách muốn mua nhưng hết hàng hoặc nhà cung cấp giao thiếu. */
+  lostUnits: number
+}
+
+export interface ChannelStats {
+  adsSpend: Vnd
+  /** Khách có thêm nhờ quảng cáo tháng này (so với không quảng cáo). */
+  adsCustomers: number
+  onlineOrders: number
+  onlineCommission: Vnd
+  loyaltyCost: Vnd
+  delegationCost: Vnd
+  overhead: Vnd
+  managerWages: Vnd
+  /** Phần sức hút bị trừ do vượt sức quản lý, 0..1. */
+  spanPenalty: number
+}
+
+export interface Trend { productId: string; pct: number; untilTurn: number; label: string }
+
 export interface MonthRecord {
   turn: number
   date: GameDate
@@ -164,6 +209,10 @@ export interface MonthRecord {
   penalties: Vnd
   loanMissed: boolean
   events: string[]
+  /** Tin thường (không cần dừng Chạy tiếp). */
+  notices: string[]
+  byItem: Record<string, ItemStat[]>
+  channels: ChannelStats
 }
 
 export interface DecisionLog {
@@ -201,8 +250,19 @@ export type CompetitorStrategy = 'cheap' | 'quality' | 'location' | 'marketing'
 
 export type PlayerAction =
   | { kind: 'resolveTask'; taskId: string; choiceId: string }
-  | { kind: 'setPrice'; branchId: string; price: Vnd }
-  | { kind: 'setRestockTarget'; branchId: string; units: number }
+  | { kind: 'setItemPrice'; branchId: string; productId: string; price: Vnd }
+  | { kind: 'setItemTarget'; branchId: string; productId: string; units: number }
+  | { kind: 'addMenuItem'; branchId: string; productId: string }
+  | { kind: 'removeMenuItem'; branchId: string; productId: string }
+  | { kind: 'setQuality'; branchId: string; quality: number }
+  | { kind: 'setSupplier'; branchId: string; supplier: SupplierId }
+  | { kind: 'setDelivery'; branchId: string; on: boolean }
+  | { kind: 'closeBranch'; branchId: string }
+  | { kind: 'setAdsBudget'; amount: Vnd }
+  | { kind: 'setLoyalty'; on: boolean }
+  | { kind: 'setDelegate'; delegate: DelegateId; on: boolean }
+  | { kind: 'changeSegment'; segment: SegmentId }
+  | { kind: 'scalePrices'; pct: number }
   | { kind: 'takeLoan'; amount: Vnd; termMonths: number }
   | { kind: 'repayLoan'; loanId: string; amount: Vnd }
   | { kind: 'unlockDept'; dept: DeptId }
@@ -226,12 +286,16 @@ export interface MonthFlows {
   repaid: Vnd
   /** Tiền chậm nộp thuế phát sinh trong tháng: chi phí, chưa chi tiền. */
   lateInterest: Vnd
+  /** Tiền thu về không phải doanh thu: hoàn cọc, thanh lý hàng tồn. */
+  assetIn: Vnd
+  /** Tài sản mất đi (cọc bị giữ, lỗ thanh lý): chi phí, không chi tiền. */
+  writeOff: Vnd
 }
 
-export const emptyFlows = (): MonthFlows => ({ spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0, lateInterest: 0 })
+export const emptyFlows = (): MonthFlows => ({ spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0, lateInterest: 0, assetIn: 0, writeOff: 0 })
 
 export interface GameState {
-  version: 2
+  version: 3
   seed: number
   rngState: number
   nextId: number
@@ -242,6 +306,9 @@ export interface GameState {
   ruleSetId: string
   /** Bộ quy định chốt lúc tạo ván (bản chép, không đổi khi dữ liệu luật được cập nhật). */
   rules: RuleRecord[]
+  segment: SegmentId
+  /** Mặt bằng giá chung so với lúc bắt đầu (tăng mỗi tháng 1); giá tham chiếu và giá nhập nhân theo hệ số này. */
+  priceLevel: number
   legalForm: LegalForm
   pendingLegalForm: { to: LegalForm; effectiveTurn: number } | null
   cash: Vnd
@@ -266,7 +333,15 @@ export interface GameState {
   /** Lượt gần nhất mỗi mẫu việc được tạo, theo khóa "mẫu:chi nhánh". */
   lastTaskTurn: Record<string, number>
   modifiers: Modifier[]
+  /** Biến động cần người chơi chú ý (dừng Chạy tiếp). */
   monthEvents: string[]
+  /** Tin thường trong tháng. */
+  monthNotices: string[]
+  trends: Trend[]
+  delegation: Record<DelegateId, boolean>
+  /** Ngân sách quảng cáo mạng xã hội mỗi tháng. */
+  adsBudget: Vnd
+  loyalty: boolean
   competitors: Competitor[]
   decisions: DecisionLog[]
   history: MonthRecord[]
@@ -276,3 +351,5 @@ export interface GameState {
 export function currentDate(s: GameState): GameDate {
   return addMonths(s.startDate, s.turn)
 }
+
+export const branchStockValue = (b: Branch): Vnd => b.menu.reduce((a, m) => a + m.stockValue, 0)

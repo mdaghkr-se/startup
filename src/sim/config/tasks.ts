@@ -23,12 +23,6 @@ const skip: TaskChoice = { id: 'skip', label: 'Bỏ qua', cashCost: 0, effects: 
 
 export const taskTemplates: TaskTemplate[] = [
   // Mua hàng
-  { id: 'choose_quality', dept: 'purchasing', title: 'Chọn chất lượng nguyên liệu, hàng hóa', icon: 'sliders', needsBranch: true, cost: 1, dueIn: 1, weight: 3,
-    choices: [
-      { id: 'up', label: 'Nâng 1 mức chất lượng (giá vốn tăng)', cashCost: 0, effects: [{ kind: 'quality', delta: 1 }] },
-      { id: 'keep', label: 'Giữ nguyên', cashCost: 0, effects: [] },
-      { id: 'down', label: 'Hạ 1 mức chất lượng (giá vốn giảm)', cashCost: 0, effects: [{ kind: 'quality', delta: -1 }] },
-    ], expire: [] },
   { id: 'negotiate_supplier', dept: 'purchasing', title: 'Đàm phán với nhà cung cấp', icon: 'handshake', needsBranch: false, cost: 2, dueIn: 1, weight: 2,
     choices: [
       { id: 'discount', label: 'Đàm phán giảm 5% giá nhập trong 6 tháng', cashCost: 0, effects: [{ kind: 'cogsPct', pct: -5, months: 6 }] },
@@ -40,17 +34,12 @@ export const taskTemplates: TaskTemplate[] = [
       { id: 'buy', label: 'Nhập lô 300.000.000 ₫ (được giảm giá mua sỉ)', cashCost: 300_000_000, effects: [{ kind: 'restock', value: 300_000_000 }] },
       skip,
     ], expire: [] },
-  { id: 'seasonal_menu', dept: 'purchasing', title: 'Đổi thực đơn theo mùa', icon: 'chef-hat', industries: ['restaurant'], needsBranch: false, cost: 1, dueIn: 1, weight: 2,
-    choices: [
-      { id: 'do', label: 'Đổi thực đơn (khách tăng 5% trong 3 tháng)', cashCost: 5_000_000, effects: [{ kind: 'demandPct', pct: 5, months: 3 }] },
-      skip,
-    ], expire: [] },
   // Mặt bằng
-  { id: 'lease_renewal', dept: 'premises', title: 'Gia hạn hợp đồng thuê mặt bằng', icon: 'file-signature', needsBranch: true, cost: 2, dueIn: 2, weight: 2, cooldown: 12,
+  { id: 'lease_renewal', dept: 'premises', title: 'Hợp đồng thuê mặt bằng sắp hết hạn', icon: 'file-signature', system: true, needsBranch: true, cost: 2, dueIn: 2, weight: 0,
     choices: [
-      { id: 'accept', label: 'Gia hạn, chấp nhận tăng 5% tiền thuê', cashCost: 0, effects: [{ kind: 'rentPct', pct: 5 }] },
-      { id: 'negotiate', label: 'Thuê môi giới đàm phán giữ giá', cashCost: 3_000_000, effects: [] },
-    ], expire: [{ kind: 'rentPct', pct: 15 }] },
+      { id: 'accept', label: 'Gia hạn 24 tháng, chấp nhận tăng 5% tiền thuê', cashCost: 0, effects: [{ kind: 'rentPct', pct: 5 }, { kind: 'leaseRenew', months: 24 }] },
+      { id: 'negotiate', label: 'Thuê môi giới đàm phán giữ giá, gia hạn 24 tháng', cashCost: 3_000_000, effects: [{ kind: 'leaseRenew', months: 24 }] },
+    ], expire: [{ kind: 'rentPct', pct: 15 }, { kind: 'leaseRenew', months: 24 }] },
   { id: 'repair', dept: 'premises', title: 'Cửa hàng cần sửa chữa', icon: 'hammer', needsBranch: true, cost: 1, dueIn: 2, weight: 2, cooldown: 6,
     choices: [
       { id: 'fix', label: 'Sửa ngay', cashCost: 15_000_000, effects: [{ kind: 'service', delta: 5 }] },
@@ -106,12 +95,6 @@ export const taskTemplates: TaskTemplate[] = [
     choices: [{ id: 'do', label: 'Mở lớp đào tạo', cashCost: 10_000_000, effects: [{ kind: 'service', delta: 10 }] }, skip],
     expire: [] },
   // Marketing
-  { id: 'ads', dept: 'marketing', title: 'Chạy quảng cáo mạng xã hội', icon: 'megaphone', needsBranch: false, cost: 1, dueIn: 1, weight: 3,
-    choices: [
-      { id: 'small', label: 'Gói nhỏ', cashCost: 10_000_000, effects: [{ kind: 'awareness', delta: 10 }] },
-      { id: 'big', label: 'Gói lớn', cashCost: 30_000_000, effects: [{ kind: 'awareness', delta: 25 }] },
-      skip,
-    ], expire: [] },
   { id: 'promo', dept: 'marketing', title: 'Chương trình khuyến mãi', icon: 'ticket-percent', needsBranch: false, cost: 1, dueIn: 1, weight: 2,
     choices: [{ id: 'do', label: 'Khuyến mãi 2 tháng (khách tăng 15%)', cashCost: 15_000_000, effects: [{ kind: 'demandPct', pct: 15, months: 2 }] }, skip],
     expire: [] },

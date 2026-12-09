@@ -1,5 +1,6 @@
 import type { GameConfig } from './config'
 import type { AttractionFactors, GameState } from './types'
+import { currentDate } from './types'
 
 /**
  * Sức hút = tích các điểm (tối thiểu 1) lũy thừa trọng số, nhân (1 + đặc quyền).
@@ -31,8 +32,19 @@ export function demandMultiplier(s: GameState): number {
   return s.modifiers.filter(m => m.kind === 'demandPct' && m.untilTurn >= s.turn).reduce((acc, m) => acc * (1 + m.pct / 100), 1)
 }
 
+/** Hệ số mùa vụ chung của thị trường trong tháng (1..12). */
+export function marketSeason(s: Pick<GameState, 'industry'>, cfg: GameConfig, month: number): number {
+  return cfg.marketSeasons[s.industry].months[month - 1]
+}
+
+/**
+ * Số khách của khu vực trong tháng = nhu cầu nền × hệ số khu vực × mức hợp phân khúc × mùa vụ × các điều chỉnh tạm thời.
+ */
 export function regionDemand(s: GameState, regionId: string, cfg: GameConfig): number {
   const region = cfg.regions.find(r => r.id === regionId)
   if (!region) return 0
-  return Math.round(cfg.industries[s.industry].baseDemand * region.demandMult * demandMultiplier(s))
+  const seg = cfg.segments[s.segment]
+  const fit = (seg.regionFit[regionId] ?? 1) * seg.demandMult
+  const season = marketSeason(s, cfg, currentDate(s).month)
+  return Math.round(cfg.industries[s.industry].baseDemand * region.demandMult * fit * season * demandMultiplier(s))
 }

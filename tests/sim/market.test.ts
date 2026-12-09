@@ -22,11 +22,15 @@ describe('market', () => {
   it('never divides by zero', () => {
     expect(attraction({ ...base, quality: 0, service: 0, awareness: 0, location: 0 }, w)).toBeGreaterThan(0)
   })
-  it('region demand scales with region and modifiers', () => {
-    const g = game()
-    expect(regionDemand(g, 'residential', cfg)).toBe(6_000)
-    expect(regionDemand(g, 'center', cfg)).toBe(9_600)
-    const boosted = { ...g, modifiers: [{ kind: 'demandPct' as const, pct: 40, untilTurn: 0, branchId: null, label: 'Tết' }] }
-    expect(regionDemand(boosted, 'residential', cfg)).toBe(8_400)
+  it('region demand scales with region, season, segment and modifiers', () => {
+    const g = game() // bắt đầu tháng 12: mùa vụ quán ăn ×1,18
+    expect(regionDemand(g, 'residential', cfg)).toBe(7_080)
+    expect(regionDemand(g, 'center', cfg)).toBe(11_328)
+    const boosted = { ...g, modifiers: [{ kind: 'demandPct' as const, pct: 40, untilTurn: 0, branchId: null, label: 'Khuyến mãi' }] }
+    expect(regionDemand(boosted, 'residential', cfg)).toBe(9_912)
+    // Cao cấp ở khu dân cư: hợp 0,7 × quy mô phân khúc 0,55.
+    expect(regionDemand({ ...g, segment: 'premium' }, 'residential', cfg)).toBe(Math.round(6000 * 0.7 * 0.55 * 1.18))
+    // Tháng 3 sau Tết: ×0,85.
+    expect(regionDemand({ ...g, turn: 3 }, 'residential', cfg)).toBe(5_100)
   })
 })

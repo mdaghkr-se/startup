@@ -53,7 +53,18 @@ export function Reports({ state, cfg }: { state: GameState; cfg: GameConfig }) {
             <dt>Khách</dt><dd>{rec.customers.toLocaleString('vi-VN')} ({Math.round(rec.customerShare * 100)}% thị phần khu vực)</dd>
           </dl>
         </div>
+        <h3>Kênh bán và chi phí quản lý</h3>
+        <dl className="kv">
+          <dt>Quảng cáo</dt><dd>{formatVnd(rec.channels.adsSpend)} · thêm khoảng {rec.channels.adsCustomers.toLocaleString('vi-VN')} khách</dd>
+          <dt>Đơn online</dt><dd>{rec.channels.onlineOrders.toLocaleString('vi-VN')} đơn · hoa hồng {formatVnd(rec.channels.onlineCommission)}</dd>
+          <dt>Chương trình khách quen</dt><dd>{formatVnd(rec.channels.loyaltyCost)}</dd>
+          <dt>Người làm thay</dt><dd>{formatVnd(rec.channels.delegationCost)}</dd>
+          <dt>Phụ cấp quản lý chi nhánh</dt><dd>{formatVnd(rec.channels.managerWages)}</dd>
+          <dt>Chi phí trụ sở theo quy mô</dt><dd>{formatVnd(rec.channels.overhead)}</dd>
+          {rec.channels.spanPenalty > 0 && <><dt>Vượt sức quản lý</dt><dd className="neg">sức hút giảm {Math.round(rec.channels.spanPenalty * 100)}%</dd></>}
+        </dl>
         {rec.events.length > 0 && <><h3>Sự kiện</h3><ul className="events">{rec.events.map(e => <li key={e}>{e}</li>)}</ul></>}
+        {rec.notices.length > 0 && <><h3>Tin trong tháng</h3><ul className="events muted">{rec.notices.map(e => <li key={e}>{e}</li>)}</ul></>}
       </section>
       <section className="panel">
         <h2>12 tháng gần nhất</h2>

@@ -2,7 +2,7 @@ import type { GameConfig } from './config'
 import type { Branch, Effect, GameState } from './types'
 import { currentDate } from './types'
 import { mulPct, mulReal } from './money'
-import { unitCostAt } from './newGame'
+import { itemUnitCost, productOf } from './catalog'
 import { rulesOf } from './rules/rules'
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
@@ -62,13 +62,25 @@ export function applyEffect(s: GameState, e: Effect, branchId: string | null, cf
     case 'supplierCredit':
       return { ...s, supplierCreditUntil: t + e.months - 1 }
     case 'restock':
+      // Nhập một lô hàng, chia cho các nhóm hàng theo mức tồn kho đặt ra; lô đủ lớn được giảm giá mua sỉ.
       return mapBranches(s, branchId, b => {
         const ind = cfg.industries[s.industry]
-        if (ind.perishable) return b
-        let unit = unitCostAt(cfg, s.industry, b.quality)
-        if (ind.perk.kind === 'bulk' && e.value >= ind.perk.minLot) unit = mulPct(unit, 10000 - ind.perk.discountBp)
-        return { ...b, stockUnits: b.stockUnits + Math.floor(e.value / unit), stockValue: b.stockValue + e.value }
+        if (ind.perishable || b.menu.length === 0) return b
+        const discount = ind.perk.kind === 'bulk' && e.value >= ind.perk.minLot ? ind.perk.discountBp : 0
+        const units = b.menu.map(m => itemUnitCost(cfg, s, b, productOf(cfg, s.industry, m.productId)))
+        const weights = b.menu.map((m, i) => Math.max(1, m.restockTarget) * units[i])
+        const total = weights.reduce((a, x) => a + x, 0)
+        let left = e.value
+        const menu = b.menu.map((m, i) => {
+          const share = i === b.menu.length - 1 ? left : Math.floor((e.value * weights[i]) / total)
+          left -= share
+          const unit = mulPct(units[i], 10000 - discount)
+          return { ...m, stockUnits: m.stockUnits + Math.floor(share / Math.max(1, unit)), stockValue: m.stockValue + share }
+        })
+        return { ...b, menu }
       })
+    case 'leaseRenew':
+      return mapBranches(s, branchId, b => ({ ...b, leaseEndTurn: Math.max(b.leaseEndTurn, t) + e.months }))
     case 'permit':
       return mapBranches(s, branchId, b => ({ ...b, permits: { ...b.permits, [e.permit]: t + e.months } }))
     case 'einvoice':

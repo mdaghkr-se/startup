@@ -1,7 +1,7 @@
 import type { GameConfig } from './config'
-import { qualityCostMult } from './config/industries'
 import { emptyFlows } from './types'
-import type { Branch, Competitor, CompetitorStrategy, DeptId, GameDate, GameState, IndustryId, Vnd } from './types'
+import type { Branch, Competitor, CompetitorStrategy, DeptId, GameDate, GameState, IndustryId, SegmentId, Vnd } from './types'
+import { itemUnitCost, makeMenuItem, productOf, qualityCostFactor, segmentRefPrice } from './catalog'
 import { createRng, type Rng } from './rng'
 import { getRuleSet } from './rules/rules'
 import { mulPct, mulReal } from './money'
@@ -11,6 +11,10 @@ export interface NewGameOptions {
   lengthYears: 10 | 20
   seed: number
   startDate: GameDate
+  /** Mặc định trung cấp. */
+  segment?: SegmentId
+  /** Khu vực của cửa hàng đầu tiên; mặc định khu dân cư. */
+  startRegion?: string
 }
 
 export function maxTurns(s: GameState): number {
@@ -23,44 +27,68 @@ export function unlockedDepts(s: GameState): DeptId[] {
 
 export const qualityScore = (level: number) => level * 20
 
-/** Giá vốn một đơn vị ở mức chất lượng cho trước (chưa tính các điều chỉnh tạm thời). */
-export function unitCostAt(cfg: GameConfig, industry: IndustryId, quality: number): Vnd {
+/** Giá vốn bình quân một đơn vị của đối thủ ở mức chất lượng cho trước, theo giá tham chiếu của phân khúc. */
+export function unitCostAt(cfg: GameConfig, industry: IndustryId, quality: number, segment: SegmentId = 'mid'): Vnd {
   const ind = cfg.industries[industry]
-  return mulReal(mulPct(ind.refPrice, ind.cogsBp), qualityCostMult[quality - 1])
+  return mulReal(mulPct(segmentRefPrice(cfg, industry, segment), ind.cogsBp), qualityCostFactor(cfg, segment, quality))
 }
 
 export function newId(s: { nextId: number }, prefix: string): [string, number] {
   return [`${prefix}${s.nextId}`, s.nextId + 1]
 }
 
-export function makeBranch(id: string, name: string, industry: IndustryId, regionId: string, turn: number, cfg: GameConfig): Branch {
-  const ind = cfg.industries[industry]
+/**
+ * Chi nhánh mới: danh mục mặc định ở giá tham chiếu của phân khúc, nhà phân phối, cọc mặt bằng,
+ * hợp đồng thuê 24 tháng. Bán lẻ được nhập sẵn hàng ban đầu, chia theo mức phổ biến của từng nhóm hàng.
+ * Chi nhánh đầu tiên do chủ tự quản lý; từ chi nhánh thứ hai phải trả lương quản lý.
+ */
+export function makeBranch(id: string, name: string, s: { industry: IndustryId; segment: SegmentId; priceLevel: number }, regionId: string, turn: number, cfg: GameConfig, first: boolean): Branch {
+  const ind = cfg.industries[s.industry]
   const region = cfg.regions.find(r => r.id === regionId)
   if (!region) throw new Error(`Khu vực không tồn tại: ${regionId}`)
-  const unit = unitCostAt(cfg, industry, 3)
-  const stockUnits = ind.perishable ? 0 : Math.floor(ind.initialStockValue / unit)
-  return {
+  const seg = cfg.segments[s.segment]
+  const rent = mulReal(ind.rent, region.rentMult)
+  const base: Branch = {
     id, name, regionId, openedTurn: turn,
-    price: ind.refPrice,
-    quality: 3,
+    menu: [],
+    supplier: 'distributor',
+    delivery: false,
+    deposit: rent * cfg.expansion.depositMonths,
+    leaseEndTurn: turn + cfg.expansion.leaseMonths,
+    managerWage: first ? 0 : cfg.expansion.managerWage,
+    quality: seg.startQuality,
     qualityStreak: 0,
     location: region.location,
     service: 50,
     staff: ind.staff,
     wage: ind.wage,
-    rent: mulReal(ind.rent, region.rentMult),
+    rent,
     utilities: ind.utilities,
-    stockUnits,
-    stockValue: ind.perishable ? 0 : ind.initialStockValue,
-    restockTarget: stockUnits,
     suspendedFrom: null,
     suspendedUntil: null,
-    permits: industry === 'restaurant' ? { food_safety: turn + 36 } : {},
+    permits: s.industry === 'restaurant' ? { food_safety: turn + 36 } : {},
   }
+  const prods = cfg.defaultMenu[s.industry].map(pid => productOf(cfg, s.industry, pid))
+  const totalPop = prods.reduce((a, p) => a + p.popularity, 0)
+  base.menu = prods.map(p => {
+    const m = makeMenuItem(cfg, s, p)
+    if (ind.perishable) return m
+    const unit = itemUnitCost(cfg, s, base, p)
+    const units = Math.floor((ind.initialStockValue * p.popularity) / totalPop / unit)
+    return { ...m, stockUnits: units, stockValue: units * unit, restockTarget: units }
+  })
+  return base
 }
 
-function makeCompetitors(industry: IndustryId, cfg: GameConfig, rng: Rng): Competitor[] {
+/** Tiền mặt cần để mở chi nhánh: chi phí mở, cọc mặt bằng và hàng nhập ban đầu (bán lẻ). */
+export function branchOpeningCash(b: Branch, cfg: GameConfig, industry: IndustryId): Vnd {
+  return cfg.industries[industry].branchCost + b.deposit + b.menu.reduce((a, m) => a + m.stockValue, 0)
+}
+
+function makeCompetitors(industry: IndustryId, segment: SegmentId, cfg: GameConfig, rng: Rng): Competitor[] {
   const ind = cfg.industries[industry]
+  const ref = segmentRefPrice(cfg, industry, segment)
+  const qShift = cfg.segments[segment].startQuality - 3
   const all = Object.keys(cfg.strategies) as CompetitorStrategy[]
   const out: Competitor[] = []
   let n = 0
@@ -69,6 +97,7 @@ function makeCompetitors(industry: IndustryId, cfg: GameConfig, rng: Rng): Compe
     for (let i = 0; i < cfg.competitorsPerRegion; i++) {
       const strategy = pool.splice(rng.int(0, pool.length - 1), 1)[0]
       const st = cfg.strategies[strategy]
+      const quality = Math.max(1, Math.min(5, st.quality + qShift))
       const fixed = mulReal(ind.rent, region.rentMult) + ind.staff * ind.wage + ind.utilities
       out.push({
         id: `c${n}`,
@@ -76,15 +105,15 @@ function makeCompetitors(industry: IndustryId, cfg: GameConfig, rng: Rng): Compe
         regionId: region.id,
         strategy,
         factors: {
-          price: Math.round((ind.refPrice * st.priceMult) / 1000) * 1000,
-          refPrice: ind.refPrice,
-          quality: qualityScore(st.quality),
+          price: Math.round((ref * st.priceMult) / 1000) * 1000,
+          refPrice: ref,
+          quality: qualityScore(quality),
           location: Math.min(100, region.location + st.locationBonus),
           awareness: st.awareness,
           service: st.service,
           perk: 0,
         },
-        unitCost: mulReal(unitCostAt(cfg, industry, st.quality), st.unitCostMult),
+        unitCost: mulReal(unitCostAt(cfg, industry, quality, segment), st.unitCostMult),
         fixedCost: mulReal(fixed, st.fixedMult),
         cash: cfg.competitorStartCash,
         scale: 1,
@@ -102,10 +131,12 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
   const rng = createRng(o.seed)
   const ind = cfg.industries[o.industry]
   const ruleSet = getRuleSet(o.startDate)
-  const competitors = makeCompetitors(o.industry, cfg, rng)
-  const branch = makeBranch('b1', 'Cửa hàng 1', o.industry, cfg.startRegion, 0, cfg)
+  const segment = o.segment ?? 'mid'
+  const competitors = makeCompetitors(o.industry, segment, cfg, rng)
+  const branch = makeBranch('b1', 'Cửa hàng 1', { industry: o.industry, segment, priceLevel: 1 }, o.startRegion ?? cfg.startRegion, 0, cfg, true)
+  const cash = ind.startingCash - ind.setupCost - branch.deposit - branch.menu.reduce((a, m) => a + m.stockValue, 0)
   return {
-    version: 2,
+    version: 3,
     seed: o.seed,
     rngState: rng.state(),
     nextId: 2,
@@ -115,10 +146,12 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
     startDate: o.startDate,
     ruleSetId: ruleSet.id,
     rules: ruleSet.records,
+    segment,
+    priceLevel: 1,
     legalForm: 'household',
     pendingLegalForm: null,
-    cash: ind.startingCash - ind.setupCost - branch.stockValue,
-    cashMonthStart: ind.startingCash - ind.setupCost - branch.stockValue,
+    cash,
+    cashMonthStart: cash,
     monthFlows: emptyFlows(),
     awareness: cfg.awareness.start,
     depts: cfg.departments.filter(d => d.unlockedAtStart).map(d => d.id),
@@ -139,6 +172,11 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
     lastTaskTurn: {},
     modifiers: [],
     monthEvents: [],
+    monthNotices: [],
+    trends: [],
+    delegation: { accounting: false, operations: false },
+    adsBudget: 0,
+    loyalty: false,
     competitors,
     decisions: [],
     history: [],

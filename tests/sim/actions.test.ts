@@ -47,12 +47,15 @@ describe('actions', () => {
     expect(canApply(withTask(), { kind: 'resolveTask', taskId: 'nope', choiceId: 'cheap' }, cfg)).toMatchObject({ ok: false, reason: 'unknown_target' })
     expect(canApply(withTask({ status: { kind: 'lost', ending: 'cash_out' } }), { kind: 'resolveTask', taskId: 'tx', choiceId: 'cheap' }, cfg)).toMatchObject({ ok: false, reason: 'game_over' })
   })
-  it('sets price within 50%–200% of the reference price', () => {
+  it('sets an item price freely: from 1.000 ₫ up to 100 × the reference price, whole đồng only', () => {
     const s = withTask()
-    const ok = applyAction(s, { kind: 'setPrice', branchId: 'b1', price: 50_000 }, cfg)
-    expect(ok.ok && ok.state.branches[0].price).toBe(50_000)
-    expect(canApply(s, { kind: 'setPrice', branchId: 'b1', price: 10_000 }, cfg)).toMatchObject({ ok: false, reason: 'not_allowed' })
-    expect(canApply(s, { kind: 'setPrice', branchId: 'b1', price: 45_500.5 }, cfg)).toMatchObject({ ok: false, reason: 'not_allowed' })
+    const ok = applyAction(s, { kind: 'setItemPrice', branchId: 'b1', productId: 'pho', price: 150_000 }, cfg)
+    expect(ok.ok && ok.state.branches[0].menu.find(m => m.productId === 'pho')!.price).toBe(150_000)
+    expect(canApply(s, { kind: 'setItemPrice', branchId: 'b1', productId: 'pho', price: 10_000 }, cfg)).toEqual({ ok: true })
+    expect(canApply(s, { kind: 'setItemPrice', branchId: 'b1', productId: 'pho', price: 500 }, cfg)).toMatchObject({ ok: false, reason: 'not_allowed' })
+    expect(canApply(s, { kind: 'setItemPrice', branchId: 'b1', productId: 'pho', price: 5_000_001 }, cfg)).toMatchObject({ ok: false, reason: 'not_allowed' })
+    expect(canApply(s, { kind: 'setItemPrice', branchId: 'b1', productId: 'pho', price: 45_500.5 }, cfg)).toMatchObject({ ok: false, reason: 'not_allowed' })
+    expect(canApply(s, { kind: 'setItemPrice', branchId: 'b1', productId: 'lau', price: 45_000 }, cfg)).toMatchObject({ ok: false, reason: 'unknown_target' })
   })
   it('loans: limited by 3 × average revenue of the last 3 months, capped', () => {
     const s = withTask()

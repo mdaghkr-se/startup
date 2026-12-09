@@ -52,8 +52,25 @@ for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Kết thúc 
 await page.getByRole('banner').getByText(label(end)).waitFor({ timeout: 5000 })
 
 // Ghé qua các màn khác để chắc chúng dựng được trên bản thật.
-for (const t of ['Điều hành', 'Báo cáo tài chính', 'Xếp hạng', 'Lưu ván', 'Trụ sở']) await page.getByRole('button', { name: t, exact: true }).click()
+for (const t of ['Chi nhánh', 'Thị trường', 'Điều hành', 'Báo cáo tài chính', 'Xếp hạng', 'Lưu ván', 'Trụ sở']) await page.getByRole('button', { name: t, exact: true }).click()
+
+// Đặt giá một món ở trang chi nhánh.
+await page.getByRole('button', { name: 'Chi nhánh', exact: true }).click()
+const priceInput = page.getByRole('textbox', { name: /^Giá bán .* \(Cửa hàng 1\)$/ }).first()
+await priceInput.fill('99000')
+await page.getByRole('button', { name: /^Đặt giá / }).first().click()
+if (await priceInput.inputValue() !== '99000' && !(await page.getByText('99.000').count())) throw new Error('Không đặt được giá')
+
+// Chạy tiếp: tháng phải tự sang mà không cần bấm, rồi dừng được.
+await page.getByRole('button', { name: 'Chạy tiếp' }).click()
+const after = new Date(end.getFullYear(), end.getMonth() + 1, 1)
+await page.getByRole('banner').getByText(label(after)).waitFor({ timeout: 8000 }).catch(async () => {
+  // Có thể đã tự dừng vì một sự kiện ngay tháng đầu: chấp nhận nếu có thông báo dừng.
+  if (!(await page.getByText('Đã dừng vì:').count())) throw new Error('Chạy tiếp không sang tháng và cũng không báo lý do dừng')
+})
+const stop = page.getByRole('button', { name: 'Dừng' })
+if (await stop.count()) await stop.click()
 
 await browser.close()
 if (errors.length) throw new Error(`Lỗi console:\n${errors.join('\n')}`)
-console.log(`PASS: ${label(start)} → ${label(end)}, đã xử lý 1 việc, không có lỗi console`)
+console.log(`PASS: ${label(start)} → ${label(end)}, đã xử lý 1 việc, đặt giá, chạy tiếp/dừng, không có lỗi console`)

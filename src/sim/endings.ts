@@ -2,7 +2,7 @@ import type { GameConfig } from './config'
 import type { DecisionLog, EndingId, GameDate, GameState, GameStatus, MonthRecord, Vnd } from './types'
 import { addMonths } from './types'
 import { maxTurns } from './newGame'
-import { valuation } from './ranking'
+import { margin12, valuation } from './ranking'
 import { isSuspended } from './settlement'
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -12,8 +12,8 @@ const costs = (h: MonthRecord) => h.total.cogs + h.total.opex + h.total.interest
 export function checkStatus(s: GameState, cfg: GameConfig): GameStatus {
   const missed = s.loans.some(l => l.missedInRow >= cfg.loans.missedLimit)
   if (s.cash < 0 || missed) return { kind: 'lost', ending: missed ? 'debt_default' : classifyEnding(s, cfg) }
-  const goal = cfg.win[s.lengthYears]
-  if (valuation(s, cfg) >= goal.value && s.branches.length >= goal.branches && s.cash >= goal.cash) return { kind: 'won', reason: 'goal' }
+  const goal = cfg.win[s.industry][s.lengthYears]
+  if (valuation(s, cfg) >= goal.value && margin12(s) * 10000 >= goal.marginBp) return { kind: 'won', reason: 'goal' }
   if (s.turn + 1 >= maxTurns(s)) return { kind: 'won', reason: 'survived' }
   return { kind: 'playing' }
 }
@@ -61,7 +61,7 @@ export function buildEndingReport(s: GameState, cfg: GameConfig): EndingReport {
   const text = st.kind === 'lost'
     ? { title: cfg.endings[st.ending].title, cause: cfg.endings[st.ending].cause }
     : st.kind === 'won' && st.reason === 'goal'
-      ? { title: 'Đạt mục tiêu kinh doanh', cause: 'Doanh nghiệp đạt đủ các mốc giá trị, số chi nhánh và tiền mặt.' }
+      ? { title: 'Đạt mục tiêu kinh doanh', cause: 'Doanh nghiệp đạt mốc giá trị và giữ được biên lợi nhuận 12 tháng đủ cao.' }
       : st.kind === 'won'
         ? { title: `Trụ vững ${s.lengthYears} năm`, cause: 'Doanh nghiệp đi hết ván mà dòng tiền chưa lần nào âm.' }
         : { title: 'Đang chơi', cause: '' }

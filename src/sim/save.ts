@@ -1,10 +1,11 @@
-import type { GameState } from './types'
+import type { Branch, ChannelStats, GameState, IndustryId } from './types'
+import { itemUnitCost, makeMenuItem, productOf } from './catalog'
 import { getRuleSetById, ALL_RULE_KEYS, type RuleRecord } from './rules/rules'
 import { defaultConfig, type GameConfig } from './config'
 import { endTurn } from './turn'
 
 export const SAVE_APP = 'start-up'
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isInt = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x)
@@ -19,7 +20,45 @@ export const migrations: Record<number, (old: unknown) => unknown> = {
     const flows = isObj(old.monthFlows) ? old.monthFlows : {}
     return { ...old, version: 2, rules: getRuleSetById(old.ruleSetId as string).records, monthFlows: { ...flows, lateInterest: 0 } }
   },
+  // v2 → v3: mỗi chi nhánh có danh mục mặc định (phân khúc trung cấp, giữ tỷ lệ giá cũ so với giá tham chiếu),
+  // hàng tồn cũ chia theo mức phổ biến; nhà phân phối; chưa có cọc; hợp đồng thuê 24 tháng tính từ lượt hiện tại.
+  2: old => migrateV2(old, defaultConfig),
 }
+
+function migrateV2(old: unknown, cfg: GameConfig): unknown {
+  if (!isObj(old) || !Array.isArray(old.branches) || !isInt(old.turn)) throw new Error('bad v2')
+  const industry = old.industry as IndustryId
+  if (!cfg.products[industry]) throw new Error('bad industry')
+  const ind = cfg.industries[industry]
+  const prods = cfg.defaultMenu[industry].map(id => productOf(cfg, industry, id))
+  const totalPop = prods.reduce((a, p) => a + p.popularity, 0)
+  const branches = old.branches.map((b0, i) => {
+    if (!isObj(b0) || !isInt(b0.price) || !isInt(b0.stockValue)) throw new Error('bad branch')
+    const { price, stockUnits: _u, stockValue, restockTarget: _t, ...rest } = b0
+    void _u; void _t
+    const ratio = (price as number) / ind.refPrice
+    const b = { ...rest, supplier: 'distributor', delivery: false, deposit: 0, leaseEndTurn: (old.turn as number) + cfg.expansion.leaseMonths, managerWage: i === 0 ? 0 : cfg.expansion.managerWage } as unknown as Branch
+    let left = stockValue as number
+    b.menu = prods.map((p, j) => {
+      const m = makeMenuItem(cfg, { segment: 'mid', priceLevel: 1 }, p)
+      m.price = Math.max(1000, Math.round((m.price * ratio) / 1000) * 1000)
+      if (ind.perishable) return m
+      const share = j === prods.length - 1 ? left : Math.floor(((stockValue as number) * p.popularity) / totalPop)
+      left -= share
+      const units = Math.floor(share / itemUnitCost(cfg, { segment: 'mid', priceLevel: 1 }, b, p))
+      return { ...m, stockUnits: units, stockValue: share, restockTarget: units }
+    })
+    return b
+  })
+  const flows = isObj(old.monthFlows) ? old.monthFlows : {}
+  const history = Array.isArray(old.history) ? old.history.map(h => ({ ...(h as object), notices: [], byItem: {}, channels: emptyChannels() })) : old.history
+  return {
+    ...old, version: 3, branches, history, segment: 'mid', priceLevel: 1, trends: [], delegation: { accounting: false, operations: false },
+    adsBudget: 0, loyalty: false, monthNotices: [], monthFlows: { ...flows, assetIn: 0, writeOff: 0 },
+  }
+}
+
+export const emptyChannels = (): ChannelStats => ({ adsSpend: 0, adsCustomers: 0, onlineOrders: 0, onlineCommission: 0, loyaltyCost: 0, delegationCost: 0, overhead: 0, managerWages: 0, spanPenalty: 0 })
 
 export function serialize(s: GameState): string {
   return JSON.stringify({ app: SAVE_APP, version: SAVE_VERSION, savedAt: new Date().toISOString(), state: s })
@@ -28,13 +67,15 @@ export function serialize(s: GameState): string {
 type R = { ok: true; state: GameState } | { ok: false; message: string }
 const bad = (message: string): R => ({ ok: false, message })
 
-const MONEY_FIELDS = ['cash', 'cashMonthStart', 'ytdRevenue', 'turn', 'nextId', 'capacityLeft', 'rngState', 'awareness', 'seed', 'supplierCreditUntil', 'receivableDelay'] as const
-const ARRAY_FIELDS = ['branches', 'loans', 'receivables', 'payables', 'taxes', 'tasks', 'modifiers', 'competitors', 'decisions', 'history', 'depts', 'violations', 'pendingFines', 'monthEvents', 'rules'] as const
-const BRANCH_INTS = ['price', 'rent', 'wage', 'utilities', 'stockUnits', 'stockValue', 'restockTarget', 'staff', 'quality', 'qualityStreak', 'openedTurn'] as const
+const MONEY_FIELDS = ['cash', 'cashMonthStart', 'ytdRevenue', 'turn', 'nextId', 'capacityLeft', 'rngState', 'awareness', 'seed', 'supplierCreditUntil', 'receivableDelay', 'adsBudget'] as const
+const ARRAY_FIELDS = ['branches', 'loans', 'receivables', 'payables', 'taxes', 'tasks', 'modifiers', 'competitors', 'decisions', 'history', 'depts', 'violations', 'pendingFines', 'monthEvents', 'monthNotices', 'trends', 'rules'] as const
+const BRANCH_INTS = ['rent', 'wage', 'utilities', 'staff', 'quality', 'qualityStreak', 'openedTurn', 'deposit', 'leaseEndTurn', 'managerWage'] as const
+const ITEM_INTS = ['price', 'stockUnits', 'stockValue', 'restockTarget'] as const
+const CHANNEL_KEYS = ['adsSpend', 'adsCustomers', 'onlineOrders', 'onlineCommission', 'loyaltyCost', 'delegationCost', 'overhead', 'managerWages'] as const
 const STATEMENT_KEYS = ['revenue', 'cogs', 'opex', 'interest', 'taxExpense', 'profit', 'cashIn', 'cashOut', 'netCash'] as const
-const FLOW_KEYS = ['spend', 'capex', 'collected', 'discounts', 'loanIn', 'repaid', 'lateInterest'] as const
+const FLOW_KEYS = ['spend', 'capex', 'collected', 'discounts', 'loanIn', 'repaid', 'lateInterest', 'assetIn', 'writeOff'] as const
 const LEGAL_FORMS = ['household', 'sole_proprietorship', 'llc_single', 'llc_multi', 'joint_stock', 'partnership']
-const MODIFIER_KINDS = ['cogsPct', 'demandPct', 'competitorBoost']
+const MODIFIER_KINDS = ['cogsPct', 'demandPct', 'competitorBoost', 'supplyPct']
 
 const isStatement = (x: unknown) => isObj(x) && STATEMENT_KEYS.every(k => isInt(x[k]))
 const isDate = (x: unknown) => isObj(x) && isInt(x.year) && isInt(x.month) && (x.month as number) >= 1 && (x.month as number) <= 12
@@ -43,7 +84,7 @@ const all = (xs: unknown, ok: (x: unknown) => boolean) => Array.isArray(xs) && x
 /** Kiểm tra sâu: mọi trường mà mô phỏng và giao diện đọc tới đều đúng kiểu và nằm trong miền giá trị hợp lệ. */
 function validate(st: unknown, cfg: GameConfig): string | null {
   if (!isObj(st)) return 'Thiếu dữ liệu ván chơi'
-  if (st.version !== 2) return 'Phiên bản dữ liệu ván chơi không hợp lệ'
+  if (st.version !== 3) return 'Phiên bản dữ liệu ván chơi không hợp lệ'
   for (const k of MONEY_FIELDS) if (!isInt(st[k])) return `Trường "${k}" không phải số nguyên`
   for (const k of ARRAY_FIELDS) if (!Array.isArray(st[k])) return `Trường "${k}" bị thiếu hoặc sai kiểu`
   if (st.industry !== 'restaurant' && st.industry !== 'retail') return 'Ngành không hợp lệ'
@@ -63,6 +104,14 @@ function validate(st: unknown, cfg: GameConfig): string | null {
   if (typeof st.einvoice !== 'boolean') return 'Trường "einvoice" không hợp lệ'
   if (st.revenueNotifiedYear !== null && !isInt(st.revenueNotifiedYear)) return 'Năm thông báo doanh thu không hợp lệ'
   if (!isObj(st.lastTaskTurn) || !Object.values(st.lastTaskTurn).every(isInt)) return 'Lịch sử việc không hợp lệ'
+  if (!((st.segment as string) in cfg.segments)) return 'Phân khúc không hợp lệ'
+  if (!isNum(st.priceLevel) || (st.priceLevel as number) <= 0 || (st.priceLevel as number) > 100) return 'Mặt bằng giá không hợp lệ'
+  if ((st.adsBudget as number) < 0 || (st.adsBudget as number) > cfg.ads.maxBudget) return 'Ngân sách quảng cáo không hợp lệ'
+  if (typeof st.loyalty !== 'boolean') return 'Trường "loyalty" không hợp lệ'
+  if (!isObj(st.delegation) || !Object.keys(cfg.delegates).every(k => typeof (st.delegation as Record<string, unknown>)[k] === 'boolean')) return 'Người làm thay không hợp lệ'
+  const productIds = new Set(cfg.products[st.industry as IndustryId].map(p => p.id))
+  if (!all(st.trends, t => isObj(t) && productIds.has(t.productId as string) && isNum(t.pct) && isInt(t.untilTurn) && isStr(t.label))) return 'Xu hướng thị trường không hợp lệ'
+  if (!all(st.monthNotices, isStr)) return 'Tin trong tháng không hợp lệ'
 
   // Bộ luật đã chốt: đủ mọi khóa, đúng hình dạng, không có bản ghi hiệu lực sau ngày của bộ luật.
   if (!isStr(st.ruleSetId) || !/^vn@\d{4}-\d{2}$/.test(st.ruleSetId as string)) return 'Thiếu bộ quy định'
@@ -90,6 +139,11 @@ function validate(st: unknown, cfg: GameConfig): string | null {
     if (!isNum(b.location) || !isNum(b.service)) return `Chi nhánh ${String(b.id)}: chỉ số không hợp lệ`
     if (!isObj(b.permits) || !Object.values(b.permits).every(isInt)) return `Chi nhánh ${String(b.id)}: giấy phép không hợp lệ`
     for (const k of ['suspendedFrom', 'suspendedUntil']) if (b[k] !== null && !isInt(b[k])) return `Chi nhánh ${String(b.id)}: thời hạn đình chỉ không hợp lệ`
+    if (!((b.supplier as string) in cfg.suppliers) || typeof b.delivery !== 'boolean') return `Chi nhánh ${String(b.id)}: nhà cung cấp hoặc kênh bán không hợp lệ`
+    const menu = b.menu
+    if (!Array.isArray(menu) || menu.length === 0 || menu.length > cfg.maxMenuItems[st.industry as IndustryId]) return `Chi nhánh ${String(b.id)}: danh mục không hợp lệ`
+    if (!menu.every(m => isObj(m) && productIds.has(m.productId as string) && ITEM_INTS.every(k => isInt(m[k]) && (m[k] as number) >= 0) && (m.price as number) >= 1)) return `Chi nhánh ${String(b.id)}: món trong danh mục không hợp lệ`
+    if (new Set(menu.map(m => (m as { productId: string }).productId)).size !== menu.length) return `Chi nhánh ${String(b.id)}: trùng món trong danh mục`
   }
   const branchIds = new Set(branches.map(b => (b as { id: string }).id))
   if (branchIds.size !== branches.length) return 'Trùng mã chi nhánh'
@@ -132,6 +186,9 @@ function validate(st: unknown, cfg: GameConfig): string | null {
     if (!isObj(h) || !isInt(h.turn) || !isDate(h.date) || !isStr(h.ruleSetId) || !isStatement(h.total)) return 'Lịch sử các tháng không hợp lệ'
     if (!isObj(h.byBranch) || !Object.values(h.byBranch).every(isStatement)) return 'Lịch sử các tháng không hợp lệ'
     if (!['cashEnd', 'inventory', 'receivables', 'debt', 'customers', 'penalties'].every(k => isInt(h[k])) || !isNum(h.customerShare) || typeof h.loanMissed !== 'boolean' || !all(h.events, isStr)) return 'Lịch sử các tháng không hợp lệ'
+    if (!all(h.notices, isStr) || !isObj(h.byItem) || !Object.values(h.byItem).every(xs => all(xs, x => isObj(x) && isStr(x.productId) && ['units', 'revenue', 'cogs', 'lostUnits'].every(k => isInt(x[k])))))
+      return 'Lịch sử các tháng không hợp lệ'
+    if (!isObj(h.channels) || !CHANNEL_KEYS.every(k => isInt((h.channels as Record<string, unknown>)[k])) || !isNum(h.channels.spanPenalty)) return 'Lịch sử các tháng không hợp lệ'
   }
   return null
 }
