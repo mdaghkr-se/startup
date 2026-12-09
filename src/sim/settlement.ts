@@ -9,10 +9,10 @@ import { mulPct } from './money'
 import { qualityScore } from './newGame'
 import { attraction, regionDemand, splitCustomers } from './market'
 
-export const emptyStatement = (): Statement => ({ revenue: 0, cogs: 0, opex: 0, interest: 0, taxExpense: 0, profit: 0, cashIn: 0, cashOut: 0, netCash: 0 })
+export const emptyStatement = (): Statement => ({ revenue: 0, cogs: 0, opex: 0, interest: 0, taxExpense: 0, otherIncome: 0, profit: 0, cashIn: 0, cashOut: 0, netCash: 0 })
 
 export function finalize(st: Statement): Statement {
-  const profit = st.revenue - st.cogs - st.opex - st.interest - st.taxExpense
+  const profit = st.revenue + st.otherIncome - st.cogs - st.opex - st.interest - st.taxExpense
   return { ...st, profit, netCash: st.cashIn - st.cashOut }
 }
 
@@ -242,6 +242,7 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
   hq.opex += f.spend + f.discounts + f.lateInterest + f.writeOff
   hq.cashOut += f.spend + f.capex + f.repaid + f.discounts
   hq.cashIn += f.collected + f.loanIn + f.assetIn
+  hq.otherIncome += f.assetGain
   // Quảng cáo, người làm thay, chi phí trụ sở theo quy mô.
   const overhead = hqOverhead(s0, cfg)
   const delegation = delegationCost(s0, cfg)
@@ -317,7 +318,7 @@ export function settleMonth(s0: GameState, cfg: GameConfig, rules: RuleSet): Gam
     } else {
       const opsProfit = sumStatements([...Object.values(byBranch), hq])
       const qPast = sumStatements(qMonths.map(h => h.total))
-      const profitBeforeTax = qPast.revenue - qPast.cogs - qPast.opex - qPast.interest + opsProfit.revenue - opsProfit.cogs - opsProfit.opex - opsProfit.interest
+      const profitBeforeTax = qPast.revenue + qPast.otherIncome - qPast.cogs - qPast.opex - qPast.interest + opsProfit.revenue + opsProfit.otherIncome - opsProfit.cogs - opsProfit.opex - opsProfit.interest
       const trailing = s0.history.slice(-11).reduce((a, h) => a + h.total.revenue, 0) + monthRevenue
       const valueAdded = qRevenue - qPast.cogs - Object.values(byBranch).reduce((a, x) => a + x.cogs, 0)
       amount = companyTax(profitBeforeTax, trailing, rules) + Math.max(0, mulPct(valueAdded, rules.get('company.vat_rate').value as number))

@@ -3,7 +3,7 @@ import { formatVnd } from '../format'
 
 /** Một báo cáo tháng: phần lãi lỗ và phần dòng tiền đặt tách riêng. */
 export function StatementTable({ st, caption }: { st: Statement; caption: string }) {
-  const pl: [string, number][] = [['Doanh thu', st.revenue], ['Giá vốn', -st.cogs], ['Chi phí vận hành', -st.opex], ['Lãi vay', -st.interest], ['Thuế', -st.taxExpense]]
+  const pl: [string, number][] = [['Doanh thu', st.revenue], ['Giá vốn', -st.cogs], ['Chi phí vận hành', -st.opex], ['Lãi vay', -st.interest], ['Thu nhập khác (tiết kiệm, bán tài sản)', st.otherIncome], ['Thuế', -st.taxExpense]]
   const cf: [string, number][] = [['Tiền vào', st.cashIn], ['Tiền ra', -st.cashOut]]
   return (
     <table className="statement">

@@ -10,6 +10,7 @@ import { endingTexts, endingThresholds } from './endings'
 import { winGoals } from './win'
 import { products, seasonProfiles, defaultMenu, maxMenuItems } from './products'
 import { segments, segmentChange, suppliers, marketSeasons, onlineChannel, ads, loyalty, delegates, expansionEconomics, yearlyWageRisePct, yearlyPriceRisePct, trends, safeCashMonths } from './business'
+import { assetRules, priceIndices } from './assets'
 import type { CompetitorStrategy, DeptId, Effect, IndustryId } from '../types'
 
 export interface GameConfig {
@@ -54,6 +55,8 @@ export interface GameConfig {
   priceRisePct: number
   trends: typeof trends
   safeCashMonths: number
+  assets: typeof assetRules
+  priceIndices: typeof priceIndices
 }
 
 export const defaultConfig: GameConfig = {
@@ -67,6 +70,7 @@ export const defaultConfig: GameConfig = {
   valuationMultiple: 3,
   products, seasonProfiles, defaultMenu, maxMenuItems, segments, segmentChange, suppliers, marketSeasons,
   online: onlineChannel, ads, loyalty, delegates, expansion: expansionEconomics, wageRisePct: yearlyWageRisePct, priceRisePct: yearlyPriceRisePct, trends, safeCashMonths,
+  assets: assetRules, priceIndices,
 }
 
 const isInt = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x)

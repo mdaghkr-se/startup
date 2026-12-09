@@ -33,3 +33,14 @@ Mở rộng mô phỏng hiện có, không viết lại. Mô hình chia khách g
 
 ## Để lại cho người làm
 Danh sách món và nhóm hàng, hồ sơ mùa vụ, hệ số phân khúc, thông số nhà cung cấp, chi phí quản lý, ngưỡng thắng. Ngưỡng thắng được chỉnh bằng mô phỏng người chơi tự động.
+
+## Bổ sung: mua bán tài sản (theo yêu cầu ngày 9/12/2026)
+
+Lucy chọn: mua đứt mặt bằng và tài sản đầu tư; người chơi tự bán và ngân hàng tự siết nợ; giá bán lại theo thị trường, bán gấp và siết nợ được ít hơn.
+
+- Mặt bằng: giá = tiền thuê tháng × 12 / 5%; phí mua 1%, phí bán 2%. Mua xong: tiền thuê 0, hoàn cọc, không còn việc gia hạn hợp đồng. Bán mặt bằng đang dùng: chi nhánh thuê lại theo giá thuê thị trường, cọc 2 tháng, hợp đồng 24 tháng. Đóng chi nhánh: mặt bằng giữ lại, bỏ trống.
+- Đất nền ngoại thành: 1,5 tỷ/lô lúc bắt đầu, phí mua 1%, phí bán 2%. Vàng: 140 triệu/lượng giá bán ra, mua vào thấp hơn 3%. Tiết kiệm 12 tháng 6%/năm, rút trước hạn 0,2%/năm, tối thiểu 10 triệu.
+- Chỉ số giá mỗi tháng: nhà phố +0,5% ± 1,5%, đất +0,6% ± 3%, vàng +0,5% ± 5% (ngẫu nhiên đều, luồng ngẫu nhiên riêng theo hạt giống và lượt).
+- Bán: nhà đất rao bán thì xong sau 3 tháng theo giá lúc đó; bán gấp nhận 75%. Vàng bán ngay theo giá mua vào; tiết kiệm rút trước hạn.
+- Siết nợ: cuối tháng, khoản vay lỡ đủ 2 kỳ liền hoặc tiền mặt âm thì tài sản bị bán theo thứ tự tiền gửi, vàng, đất, mặt bằng trống, mặt bằng đang dùng; nhà đất nhận 60% giá thị trường trừ phí. Hết tài sản mà vẫn thiếu thì thua như cũ.
+- Kế toán: mua tài sản là chi đầu tư, không tính chi phí; lãi hoặc lỗ khi bán và lãi tiết kiệm vào dòng "Thu nhập khác". Định giá doanh nghiệp cộng tài sản theo giá bán bình thường. File lưu lên phiên bản 4.

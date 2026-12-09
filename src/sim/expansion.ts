@@ -1,3 +1,4 @@
+import { releasePremises } from './assets'
 import type { GameConfig } from './config'
 import type { Branch, DeptId, GameState, Vnd } from './types'
 import { branchStockValue } from './types'
@@ -128,8 +129,9 @@ export function closeBranch(s: GameState, branchId: string, cfg: GameConfig): Ga
   const p = closeBranchPreview(s, branchId, cfg)!
   const b = s.branches.find(x => x.id === branchId)!
   const f = s.monthFlows
+  // Mặt bằng sở hữu không mất: chuyển thành mặt bằng bỏ trống, bán sau ở tab Tài sản.
   return {
-    ...s,
+    ...releasePremises(s, branchId),
     branches: s.branches.filter(x => x.id !== branchId),
     tasks: s.tasks.filter(t => t.branchId !== branchId),
     modifiers: s.modifiers.filter(m => m.branchId !== branchId),

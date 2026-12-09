@@ -11,7 +11,7 @@ const fresh = (): GameState => newGame({ industry: 'restaurant', lengthYears: 10
 describe('Headquarters', () => {
   it('top bar shows cash and monthly profit as two separate numbers', () => {
     const s = fresh()
-    const rec = { ...endTurn(s, cfg).history[0], total: { revenue: 100_000_000, cogs: 60_000_000, opex: 0, interest: 0, taxExpense: 0, profit: 40_000_000, cashIn: 0, cashOut: 60_000_000, netCash: -60_000_000 } }
+    const rec = { ...endTurn(s, cfg).history[0], total: { revenue: 100_000_000, cogs: 60_000_000, opex: 0, interest: 0, taxExpense: 0, otherIncome: 0, profit: 40_000_000, cashIn: 0, cashOut: 60_000_000, netCash: -60_000_000 } }
     render(<App initialState={{ ...s, cash: -20_000_000, history: [rec] }} storage={null} />)
     const bar = screen.getByRole('banner')
     expect(within(bar).getByText('Tiền mặt')).toBeInTheDocument()

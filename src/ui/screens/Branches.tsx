@@ -1,3 +1,4 @@
+import { marketValue, premisesOf } from '../../sim/assets'
 import { useState } from 'react'
 import type { ActionResult, Branch, GameState, PlayerAction, SupplierId } from '../../sim/types'
 import { addMonths, currentDate, dateLabel } from '../../sim/types'
@@ -90,8 +91,11 @@ function BranchDetail({ b, state, cfg, run }: { b: Branch; state: GameState; cfg
     <section className="panel" aria-labelledby={`br-${b.id}`}>
       <h2 id={`br-${b.id}`}>{b.name} · {region.name}{isSuspended(b, state.turn) ? ' · đang bị đình chỉ' : ''}</h2>
       <p className="muted small">
-        Mở từ {dateLabel(addMonths(state.startDate, b.openedTurn))} · hợp đồng thuê đến {dateLabel(addMonths(state.startDate, b.leaseEndTurn))} ·
-        tiền thuê {formatVnd(b.rent)}/tháng · cọc {formatVnd(b.deposit)} · {b.staff} nhân viên × {formatVnd(b.wage)}
+        Mở từ {dateLabel(addMonths(state.startDate, b.openedTurn))} ·{' '}
+        {premisesOf(state, b.id)
+          ? <>mặt bằng sở hữu, không trả tiền thuê (giá thị trường {formatVnd(marketValue(state, premisesOf(state, b.id)!))})</>
+          : <>hợp đồng thuê đến {dateLabel(addMonths(state.startDate, b.leaseEndTurn))} · tiền thuê {formatVnd(b.rent)}/tháng · cọc {formatVnd(b.deposit)}</>}
+        {' '}· {b.staff} nhân viên × {formatVnd(b.wage)}
         {b.managerWage > 0 ? ` · phụ cấp quản lý ${formatVnd(b.managerWage)}` : ' · chủ tự quản lý'}
       </p>
 
@@ -188,7 +192,9 @@ function BranchDetail({ b, state, cfg, run }: { b: Branch; state: GameState; cfg
             <h3>Đóng chi nhánh</h3>
             {close && (
               <dl className="kv">
-                <dt>Hoàn cọc</dt><dd>{formatVnd(close.depositBack)}{close.depositLost > 0 ? ` (mất ${formatVnd(close.depositLost)} vì còn ${close.monthsLeft} tháng hợp đồng)` : ''}</dd>
+                {premisesOf(state, b.id)
+                  ? <><dt>Mặt bằng</dt><dd>Thuộc sở hữu: giữ lại thành mặt bằng bỏ trống, bán ở tab Tài sản</dd></>
+                  : <><dt>Hoàn cọc</dt><dd>{formatVnd(close.depositBack)}{close.depositLost > 0 ? ` (mất ${formatVnd(close.depositLost)} vì còn ${close.monthsLeft} tháng hợp đồng)` : ''}</dd></>}
                 <dt>Trợ cấp nghỉ việc</dt><dd>{formatVnd(close.severance)}</dd>
                 {!ind.perishable && <><dt>Thanh lý hàng tồn</dt><dd>{formatVnd(close.stockBack)} (lỗ {formatVnd(close.stockLost)})</dd></>}
                 <dt>Tiền mặt thay đổi ngay</dt><dd className={close.cashNow < 0 ? 'neg' : undefined}>{formatVnd(close.cashNow)}</dd>

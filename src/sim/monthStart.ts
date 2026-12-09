@@ -1,3 +1,4 @@
+import { assetMonth, premisesOf } from './assets'
 import type { GameConfig } from './config'
 import type { TaskTemplate } from './config/tasks'
 import type { DelegateId, GameState, Task } from './types'
@@ -69,7 +70,7 @@ function systemTasks(s: GameState, cfg: GameConfig): GameState {
   }
   if (!s.einvoice && einvoiceRequired(s) && !open('einvoice_register')) out = addTask(out, tpl('einvoice_register'), null)
   for (const b of s.branches) {
-    if (b.leaseEndTurn - s.turn <= 2 && !open('lease_renewal', b.id)) out = addTask(out, tpl('lease_renewal'), b.id, Math.max(s.turn, b.leaseEndTurn - 1))
+    if (!premisesOf(s, b.id) && b.leaseEndTurn - s.turn <= 2 && !open('lease_renewal', b.id)) out = addTask(out, tpl('lease_renewal'), b.id, Math.max(s.turn, b.leaseEndTurn - 1))
   }
   return out
 }
@@ -182,5 +183,6 @@ export function startMonth(s0: GameState, cfg: GameConfig): GameState {
     cashMonthStart: s.cash,
     monthFlows: emptyFlows(),
   }
+  s = assetMonth(s, cfg)
   return resolveDelegated(s, cfg)
 }

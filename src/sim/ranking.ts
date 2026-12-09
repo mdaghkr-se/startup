@@ -1,16 +1,18 @@
 import type { GameConfig } from './config'
 import type { Competitor, GameState, Vnd } from './types'
 import { branchStockValue } from './types'
+import { assetsValue } from './assets'
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 
-/** Giá trị = tiền mặt + hàng tồn + công nợ phải thu + tiền cọc − nợ vay + hệ số × max(0, lợi nhuận 12 tháng gần nhất). */
+/** Giá trị = tiền mặt + hàng tồn + công nợ phải thu + tiền cọc + tài sản (giá bán bình thường) − nợ vay + hệ số × max(0, lợi nhuận 12 tháng gần nhất). */
 export function valuation(s: GameState, cfg: GameConfig): Vnd {
   const profit12 = sum(s.history.slice(-12).map(h => h.total.profit))
   return s.cash
     + sum(s.branches.map(branchStockValue))
     + sum(s.receivables.map(r => r.amount))
     + sum(s.branches.map(b => b.deposit))
+    + assetsValue(s, cfg)
     - sum(s.loans.map(l => l.balance))
     + cfg.valuationMultiple * Math.max(0, profit12)
 }

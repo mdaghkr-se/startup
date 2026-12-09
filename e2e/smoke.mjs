@@ -52,7 +52,7 @@ for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Kết thúc 
 await page.getByRole('banner').getByText(label(end)).waitFor({ timeout: 5000 })
 
 // Ghé qua các màn khác để chắc chúng dựng được trên bản thật.
-for (const t of ['Chi nhánh', 'Thị trường', 'Điều hành', 'Báo cáo tài chính', 'Xếp hạng', 'Lưu ván', 'Trụ sở']) await page.getByRole('button', { name: t, exact: true }).click()
+for (const t of ['Chi nhánh', 'Thị trường', 'Điều hành', 'Tài sản', 'Báo cáo tài chính', 'Xếp hạng', 'Lưu ván', 'Trụ sở']) await page.getByRole('button', { name: t, exact: true }).click()
 
 // Đặt giá một món ở trang chi nhánh.
 await page.getByRole('button', { name: 'Chi nhánh', exact: true }).click()

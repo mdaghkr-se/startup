@@ -1,5 +1,6 @@
 import type { RuleRecord } from './rules/rules'
 import type { Vnd } from './money'
+import type { AssetKind, PriceIndexId } from './config/assets'
 export type { Vnd } from './money'
 
 export type IndustryId = 'restaurant' | 'retail'
@@ -130,6 +131,26 @@ export interface Branch {
   permits: Partial<Record<PermitId, number>> // hết hạn ở lượt này (không tính)
 }
 
+/** Tài sản mua được: mặt bằng của một chi nhánh, đất, vàng, tiền gửi tiết kiệm. */
+export interface Asset {
+  id: string
+  kind: AssetKind
+  /** Số lô đất, số lượng vàng; 1 với mặt bằng và tiết kiệm. */
+  qty: number
+  /** Giá một đơn vị khi chỉ số giá bằng 1 (mặt bằng, đất, vàng); với tiết kiệm là tiền gốc. */
+  unitBase: Vnd
+  /** Giá vốn ghi sổ: số tiền đã bỏ ra, gồm phí. */
+  cost: Vnd
+  boughtTurn: number
+  /** Lượt bắt đầu rao bán; null khi không rao. */
+  listedTurn: number | null
+  /** Chi nhánh đang dùng mặt bằng này; null khi bỏ trống. */
+  branchId: string | null
+  regionId: string | null
+  /** Lượt đáo hạn của khoản tiết kiệm. */
+  maturityTurn: number | null
+}
+
 export interface Loan {
   id: string
   principal: Vnd
@@ -162,6 +183,8 @@ export interface Statement {
   opex: Vnd
   interest: Vnd
   taxExpense: Vnd
+  /** Thu nhập khác: lãi tiết kiệm, lãi hoặc lỗ khi bán tài sản (có thể âm). */
+  otherIncome: Vnd
   profit: Vnd
   cashIn: Vnd
   cashOut: Vnd
@@ -268,6 +291,11 @@ export type PlayerAction =
   | { kind: 'unlockDept'; dept: DeptId }
   | { kind: 'openBranch'; regionId: string }
   | { kind: 'convertLegalForm'; to: LegalForm }
+  | { kind: 'buyPremises'; branchId: string }
+  | { kind: 'buyAsset'; asset: 'land' | 'gold'; qty: number }
+  | { kind: 'depositSavings'; amount: Vnd }
+  /** quick: bán ngay (nhà đất nhận giá bán gấp; vàng theo giá mua vào; tiết kiệm rút trước hạn). list: rao bán; unlist: thôi rao. */
+  | { kind: 'sellAsset'; assetId: string; mode: 'quick' | 'list' | 'unlist' }
 
 export type ActionError = 'no_capacity' | 'not_enough_cash' | 'dept_locked' | 'not_allowed' | 'unknown_target' | 'game_over'
 
@@ -290,12 +318,14 @@ export interface MonthFlows {
   assetIn: Vnd
   /** Tài sản mất đi (cọc bị giữ, lỗ thanh lý): chi phí, không chi tiền. */
   writeOff: Vnd
+  /** Lãi (dương) hoặc lỗ (âm) khi bán tài sản, lãi tiết kiệm: thu nhập khác. */
+  assetGain: Vnd
 }
 
-export const emptyFlows = (): MonthFlows => ({ spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0, lateInterest: 0, assetIn: 0, writeOff: 0 })
+export const emptyFlows = (): MonthFlows => ({ spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0, lateInterest: 0, assetIn: 0, writeOff: 0, assetGain: 0 })
 
 export interface GameState {
-  version: 3
+  version: 4
   seed: number
   rngState: number
   nextId: number
@@ -342,6 +372,12 @@ export interface GameState {
   /** Ngân sách quảng cáo mạng xã hội mỗi tháng. */
   adsBudget: Vnd
   loyalty: boolean
+  /** Tài sản đang nắm giữ. */
+  assets: Asset[]
+  /** Chỉ số giá tài sản so với lúc bắt đầu ván. */
+  assetPrices: Record<PriceIndexId, number>
+  /** Chỉ số giá các tháng gần nhất (cũ trước, mới sau). */
+  assetPriceHistory: { turn: number; prices: Record<PriceIndexId, number> }[]
   competitors: Competitor[]
   decisions: DecisionLog[]
   history: MonthRecord[]

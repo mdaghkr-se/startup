@@ -15,10 +15,11 @@ import { Ending } from './screens/Ending'
 import { Operations } from './screens/Operations'
 import { Branches } from './screens/Branches'
 import { Market } from './screens/Market'
+import { Assets } from './screens/Assets'
 import { SaveMenu } from './components/SaveMenu'
 import { ErrorBoundary } from './components/ErrorBoundary'
 
-type Tab = 'hq' | 'branches' | 'market' | 'ops' | 'reports' | 'ranking' | 'save'
+type Tab = 'hq' | 'branches' | 'market' | 'ops' | 'assets' | 'reports' | 'ranking' | 'save'
 
 /** Thời gian giữa hai tháng khi Chạy tiếp, mili giây. */
 export const AUTO_RUN_MS = 600
@@ -97,7 +98,7 @@ export function App({ initialState = null, storage, cfg = defaultConfig, startup
               </div>
             )}
             <nav className="tabs" aria-label="Màn hình">
-              {([['hq', 'Trụ sở'], ['branches', 'Chi nhánh'], ['market', 'Thị trường'], ['ops', 'Điều hành'], ['reports', 'Báo cáo tài chính'], ['ranking', 'Xếp hạng'], ['save', 'Lưu ván']] as const).map(([id, label]) => (
+              {([['hq', 'Trụ sở'], ['branches', 'Chi nhánh'], ['market', 'Thị trường'], ['ops', 'Điều hành'], ['assets', 'Tài sản'], ['reports', 'Báo cáo tài chính'], ['ranking', 'Xếp hạng'], ['save', 'Lưu ván']] as const).map(([id, label]) => (
                 <button key={id} className={tab === id ? 'tab active' : 'tab'} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>
               ))}
             </nav>
@@ -112,6 +113,7 @@ export function App({ initialState = null, storage, cfg = defaultConfig, startup
             {tab === 'branches' && <main><Branches state={s} cfg={cfg} act={game.dispatch} /></main>}
             {tab === 'market' && <main><Market state={s} cfg={cfg} /></main>}
             {tab === 'ops' && <main><Operations state={s} cfg={cfg} act={game.dispatch} /></main>}
+            {tab === 'assets' && <main><Assets state={s} cfg={cfg} act={game.dispatch} /></main>}
             {tab === 'reports' && <main><Reports state={s} cfg={cfg} /></main>}
             {tab === 'ranking' && <main><Ranking state={s} cfg={cfg} /></main>}
             {tab === 'save' && <main><SaveMenu state={s} onLoad={load} /></main>}

@@ -5,6 +5,7 @@ import { conversionCheck, convertLegalForm } from './legal'
 import { canCloseBranch, canOpenBranch, canUnlockDept, closeBranch, openBranch, unlockDept } from './expansion'
 import { itemRefPrice, itemUnitCost, makeMenuItem, productOf } from './catalog'
 import { mulPct } from './money'
+import { assetName, buyCost, buyInvestment, buyPremises, buyPremisesPreview, depositSavings, marketRent, marketValue, premisesOf, saleProceeds, sellNow } from './assets'
 import { formatVnd as fmtVnd } from './money'
 
 type Check = { ok: true } | { ok: false; reason: ActionError; message: string }
@@ -134,6 +135,41 @@ export function canApply(s: GameState, a: PlayerAction, cfg: GameConfig): Check 
     case 'openBranch': {
       const r = canOpenBranch(s, a.regionId, cfg)
       return r.ok ? OK : fail(r.message === MESSAGES.not_enough_cash ? 'not_enough_cash' : 'not_allowed', r.message)
+    }
+    case 'buyPremises': {
+      const b = s.branches.find(x => x.id === a.branchId)
+      if (!b) return fail('unknown_target', 'Không tìm thấy chi nhánh')
+      if (premisesOf(s, b.id)) return fail('not_allowed', 'Mặt bằng này đã thuộc sở hữu')
+      if (buyPremisesPreview(s, cfg, b).cashNeeded > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
+      return OK
+    }
+    case 'buyAsset': {
+      if (a.asset !== 'land' && a.asset !== 'gold') return fail('unknown_target', 'Loại tài sản không hợp lệ')
+      if (!Number.isSafeInteger(a.qty) || a.qty < 1 || a.qty > 1000) return fail('not_allowed', 'Số lượng phải là số nguyên từ 1 đến 1000')
+      if (buyCost(s, cfg, a.asset, a.qty) > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
+      return OK
+    }
+    case 'depositSavings': {
+      if (!Number.isSafeInteger(a.amount) || a.amount < cfg.assets.savings.minAmount) return fail('not_allowed', `Gửi tối thiểu ${fmtVnd(cfg.assets.savings.minAmount)}`)
+      if (a.amount > s.cash) return fail('not_enough_cash', MESSAGES.not_enough_cash)
+      return OK
+    }
+    case 'sellAsset': {
+      const x = s.assets.find(y => y.id === a.assetId)
+      if (!x) return fail('unknown_target', 'Không tìm thấy tài sản')
+      if (a.mode === 'list') {
+        if (x.kind !== 'land' && x.kind !== 'premises') return fail('not_allowed', 'Chỉ nhà đất mới cần rao bán')
+        if (x.listedTurn !== null) return fail('not_allowed', 'Tài sản đang được rao bán')
+        return OK
+      }
+      if (a.mode === 'unlist') return x.listedTurn === null ? fail('not_allowed', 'Tài sản chưa được rao bán') : OK
+      if (a.mode !== 'quick') return fail('not_allowed', 'Cách bán không hợp lệ')
+      if (x.kind === 'premises' && x.branchId) {
+        const b = s.branches.find(y => y.id === x.branchId)!
+        const deposit = marketRent(cfg, marketValue(s, x)) * cfg.expansion.depositMonths
+        if (s.cash + saleProceeds(s, cfg, x, 'quick') < deposit) return fail('not_enough_cash', `Không đủ tiền đặt cọc thuê lại ${b.name}`)
+      }
+      return OK
     }
   }
 }
@@ -288,5 +324,18 @@ export function applyAction(s: GameState, a: PlayerAction, cfg: GameConfig): Act
       return { ok: true, state: unlockDept(s, a.dept, cfg) }
     case 'openBranch':
       return { ok: true, state: openBranch(s, a.regionId, cfg) }
+    case 'buyPremises':
+      return { ok: true, state: buyPremises(s, cfg, a.branchId) }
+    case 'buyAsset':
+      return { ok: true, state: buyInvestment(s, cfg, a.asset, a.qty) }
+    case 'depositSavings':
+      return { ok: true, state: depositSavings(s, cfg, a.amount) }
+    case 'sellAsset': {
+      const x = s.assets.find(y => y.id === a.assetId)!
+      if (a.mode === 'quick') return { ok: true, state: sellNow(s, cfg, x) }
+      const listedTurn = a.mode === 'list' ? s.turn : null
+      const n = { ...s, assets: s.assets.map(y => (y.id === x.id ? { ...y, listedTurn } : y)) }
+      return { ok: true, state: log(n, `${a.mode === 'list' ? 'Rao bán' : 'Thôi rao bán'} ${assetName(s, cfg, x)}`, 0) }
+    }
   }
 }

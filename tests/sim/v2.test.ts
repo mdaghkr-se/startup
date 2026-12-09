@@ -193,7 +193,7 @@ describe('actions', () => {
 describe('win and auto-run', () => {
   const hist = (n: number, revenue: number, profit: number): MonthRecord[] => Array.from({ length: n }, (_, i) => ({
     turn: i, date: { year: 2027, month: 1 }, ruleSetId: 'x', byBranch: {},
-    total: { revenue, cogs: 0, opex: revenue - profit, interest: 0, taxExpense: 0, profit, cashIn: 0, cashOut: 0, netCash: 0 },
+    total: { revenue, cogs: 0, opex: revenue - profit, interest: 0, taxExpense: 0, otherIncome: 0, profit, cashIn: 0, cashOut: 0, netCash: 0 },
     cashEnd: 0, inventory: 0, receivables: 0, debt: 0, customers: 0, customerShare: 0, penalties: 0, loanMissed: false,
     events: [], notices: [], byItem: {}, channels: emptyChannels(),
   }))

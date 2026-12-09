@@ -141,3 +141,25 @@ describe('Market', () => {
     expect(screen.getByRole('heading', { name: /Khu dân cư · khoảng/ })).toBeInTheDocument()
   })
 })
+
+describe('Assets', () => {
+  it('buys gold, lists it, sells it back, and buys a branch premises', () => {
+    const s = { ...played(1), cash: 10_000_000_000 }
+    render(<App initialState={s} storage={null} />)
+    tab('Tài sản')
+    expect(screen.getByRole('heading', { name: 'Giá thị trường' })).toBeInTheDocument()
+    expect(screen.getByText('Chưa có tài sản nào.')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Số lượng vàng miếng' }), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Mua vàng miếng/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('Đã mua 2 lượng vàng miếng')
+    const row = screen.getByRole('row', { name: /2 lượng vàng miếng/ })
+    expect(within(row).queryByRole('button', { name: 'Rao bán' })).toBeNull()
+    fireEvent.click(within(row).getByRole('button', { name: 'Bán' }))
+    expect(screen.getByRole('status')).toHaveTextContent(/^Bán 2 lượng vàng miếng/)
+    fireEvent.click(screen.getByRole('button', { name: 'Mua mặt bằng Cửa hàng 1' }))
+    expect(screen.getByRole('row', { name: /Mặt bằng Cửa hàng 1/ })).toBeInTheDocument()
+    expect(screen.getByText('Đã sở hữu mặt bằng')).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('row', { name: /Mặt bằng Cửa hàng 1/ })).getByRole('button', { name: 'Rao bán' }))
+    expect(screen.getByText(/đang rao bán, dự kiến xong/)).toBeInTheDocument()
+  })
+})

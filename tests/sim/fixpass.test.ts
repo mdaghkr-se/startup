@@ -43,14 +43,14 @@ describe('Final review 2: rule set frozen at game creation', () => {
     expect(endTurn(changed, cfg).rules).toEqual(changed.rules)
   })
   it('a version-1 save is migrated through v2 to the current version, keeping its rules', () => {
-    expect(SAVE_VERSION).toBe(3)
+    expect(SAVE_VERSION).toBe(4)
     const { rules: _drop, ...v1state } = toV2(played())
     void _drop
     const v1 = JSON.stringify({ app: 'start-up', version: 1, state: { ...v1state, version: 1, monthFlows: { spend: 0, capex: 0, collected: 0, discounts: 0, loanIn: 0, repaid: 0 } } })
     const r = deserialize(v1)
     expect(r.ok).toBe(true)
     if (r.ok) {
-      expect(r.state.version).toBe(3)
+      expect(r.state.version).toBe(4)
       expect(rulesOf(r.state).get('household.vat_pit_threshold').value).toBe(getRuleSet(baseOpts.startDate).get('household.vat_pit_threshold').value)
     }
   })

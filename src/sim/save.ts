@@ -5,7 +5,7 @@ import { defaultConfig, type GameConfig } from './config'
 import { endTurn } from './turn'
 
 export const SAVE_APP = 'start-up'
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isInt = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x)
@@ -23,6 +23,16 @@ export const migrations: Record<number, (old: unknown) => unknown> = {
   // v2 → v3: mỗi chi nhánh có danh mục mặc định (phân khúc trung cấp, giữ tỷ lệ giá cũ so với giá tham chiếu),
   // hàng tồn cũ chia theo mức phổ biến; nhà phân phối; chưa có cọc; hợp đồng thuê 24 tháng tính từ lượt hiện tại.
   2: old => migrateV2(old, defaultConfig),
+  // v3 → v4: thêm tài sản (chưa có), chỉ số giá bắt đầu từ 1, dòng thu nhập khác bằng 0 trong mọi báo cáo cũ.
+  3: old => {
+    if (!isObj(old) || !Array.isArray(old.history) || !Array.isArray(old.competitors) || !isInt(old.turn)) throw new Error('bad v3')
+    const st = (x: unknown) => (isObj(x) ? { ...x, otherIncome: 0 } : x)
+    const history = old.history.map(h => (isObj(h) ? { ...h, total: st(h.total), byBranch: isObj(h.byBranch) ? Object.fromEntries(Object.entries(h.byBranch).map(([k, v]) => [k, st(v)])) : h.byBranch } : h))
+    const competitors = old.competitors.map(c => (isObj(c) && Array.isArray(c.history) ? { ...c, history: c.history.map(st) } : c))
+    const flows = isObj(old.monthFlows) ? old.monthFlows : {}
+    const prices = { property: 1, land: 1, gold: 1 }
+    return { ...old, version: 4, history, competitors, monthFlows: { ...flows, assetGain: 0 }, assets: [], assetPrices: prices, assetPriceHistory: [{ turn: old.turn, prices }] }
+  },
 }
 
 function migrateV2(old: unknown, cfg: GameConfig): unknown {
@@ -68,12 +78,12 @@ type R = { ok: true; state: GameState } | { ok: false; message: string }
 const bad = (message: string): R => ({ ok: false, message })
 
 const MONEY_FIELDS = ['cash', 'cashMonthStart', 'ytdRevenue', 'turn', 'nextId', 'capacityLeft', 'rngState', 'awareness', 'seed', 'supplierCreditUntil', 'receivableDelay', 'adsBudget'] as const
-const ARRAY_FIELDS = ['branches', 'loans', 'receivables', 'payables', 'taxes', 'tasks', 'modifiers', 'competitors', 'decisions', 'history', 'depts', 'violations', 'pendingFines', 'monthEvents', 'monthNotices', 'trends', 'rules'] as const
+const ARRAY_FIELDS = ['branches', 'loans', 'receivables', 'payables', 'taxes', 'tasks', 'modifiers', 'competitors', 'decisions', 'history', 'depts', 'violations', 'pendingFines', 'monthEvents', 'monthNotices', 'trends', 'rules', 'assets', 'assetPriceHistory'] as const
 const BRANCH_INTS = ['rent', 'wage', 'utilities', 'staff', 'quality', 'qualityStreak', 'openedTurn', 'deposit', 'leaseEndTurn', 'managerWage'] as const
 const ITEM_INTS = ['price', 'stockUnits', 'stockValue', 'restockTarget'] as const
 const CHANNEL_KEYS = ['adsSpend', 'adsCustomers', 'onlineOrders', 'onlineCommission', 'loyaltyCost', 'delegationCost', 'overhead', 'managerWages'] as const
-const STATEMENT_KEYS = ['revenue', 'cogs', 'opex', 'interest', 'taxExpense', 'profit', 'cashIn', 'cashOut', 'netCash'] as const
-const FLOW_KEYS = ['spend', 'capex', 'collected', 'discounts', 'loanIn', 'repaid', 'lateInterest', 'assetIn', 'writeOff'] as const
+const STATEMENT_KEYS = ['revenue', 'cogs', 'opex', 'interest', 'taxExpense', 'otherIncome', 'profit', 'cashIn', 'cashOut', 'netCash'] as const
+const FLOW_KEYS = ['spend', 'capex', 'collected', 'discounts', 'loanIn', 'repaid', 'lateInterest', 'assetIn', 'writeOff', 'assetGain'] as const
 const LEGAL_FORMS = ['household', 'sole_proprietorship', 'llc_single', 'llc_multi', 'joint_stock', 'partnership']
 const MODIFIER_KINDS = ['cogsPct', 'demandPct', 'competitorBoost', 'supplyPct']
 
@@ -84,7 +94,7 @@ const all = (xs: unknown, ok: (x: unknown) => boolean) => Array.isArray(xs) && x
 /** Kiểm tra sâu: mọi trường mà mô phỏng và giao diện đọc tới đều đúng kiểu và nằm trong miền giá trị hợp lệ. */
 function validate(st: unknown, cfg: GameConfig): string | null {
   if (!isObj(st)) return 'Thiếu dữ liệu ván chơi'
-  if (st.version !== 3) return 'Phiên bản dữ liệu ván chơi không hợp lệ'
+  if (st.version !== 4) return 'Phiên bản dữ liệu ván chơi không hợp lệ'
   for (const k of MONEY_FIELDS) if (!isInt(st[k])) return `Trường "${k}" không phải số nguyên`
   for (const k of ARRAY_FIELDS) if (!Array.isArray(st[k])) return `Trường "${k}" bị thiếu hoặc sai kiểu`
   if (st.industry !== 'restaurant' && st.industry !== 'retail') return 'Ngành không hợp lệ'
@@ -147,6 +157,28 @@ function validate(st: unknown, cfg: GameConfig): string | null {
   }
   const branchIds = new Set(branches.map(b => (b as { id: string }).id))
   if (branchIds.size !== branches.length) return 'Trùng mã chi nhánh'
+
+  // Tài sản: chỉ số giá dương, mỗi tài sản đúng loại, mặt bằng gắn với chi nhánh đang có hoặc bỏ trống, mỗi chi nhánh tối đa một mặt bằng.
+  const isPrices = (p: unknown) => isObj(p) && ['property', 'land', 'gold'].every(k => isNum(p[k]) && (p[k] as number) > 0 && (p[k] as number) < 1000)
+  if (!isPrices(st.assetPrices)) return 'Chỉ số giá tài sản không hợp lệ'
+  if ((st.assetPriceHistory as unknown[]).length === 0 || !all(st.assetPriceHistory, h => isObj(h) && isInt(h.turn) && isPrices(h.prices))) return 'Lịch sử giá tài sản không hợp lệ'
+  const assetIds = new Set<string>()
+  const owned = new Set<string>()
+  for (const a of st.assets as unknown[]) {
+    if (!isObj(a) || !isStr(a.id) || assetIds.has(a.id as string)) return 'Tài sản không hợp lệ'
+    assetIds.add(a.id as string)
+    if (!['premises', 'land', 'gold', 'savings'].includes(a.kind as string)) return `Tài sản ${String(a.id)}: loại không hợp lệ`
+    if (!isInt(a.qty) || (a.qty as number) < 1 || !isNum(a.unitBase) || (a.unitBase as number) <= 0 || !isInt(a.cost) || (a.cost as number) < 0 || !isInt(a.boughtTurn)) return `Tài sản ${String(a.id)}: số liệu không hợp lệ`
+    if (a.listedTurn !== null && !isInt(a.listedTurn)) return `Tài sản ${String(a.id)}: ngày rao bán không hợp lệ`
+    if (a.kind === 'savings' ? !isInt(a.maturityTurn) : a.maturityTurn !== null) return `Tài sản ${String(a.id)}: kỳ hạn không hợp lệ`
+    if (a.kind === 'premises') {
+      if (!regionIds.has(a.regionId as string)) return `Tài sản ${String(a.id)}: khu vực không tồn tại`
+      if (a.branchId !== null) {
+        if (!branchIds.has(a.branchId as string) || owned.has(a.branchId as string)) return `Tài sản ${String(a.id)}: chi nhánh không hợp lệ`
+        owned.add(a.branchId as string)
+      }
+    } else if (a.branchId !== null || a.regionId !== null) return `Tài sản ${String(a.id)}: không gắn với chi nhánh được`
+  }
 
   for (const k of ['loans', 'receivables', 'payables', 'taxes'] as const)
     for (const x of st[k] as unknown[]) if (!isObj(x) || !isStr(x.id) || !Object.entries(x).every(([f, v]) => typeof v !== 'number' || isInt(v) || f === 'ratePctYear')) return `Dữ liệu "${k}" không hợp lệ`

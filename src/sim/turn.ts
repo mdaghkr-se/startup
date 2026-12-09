@@ -1,3 +1,4 @@
+import { forcedSales } from './assets'
 import type { GameConfig } from './config'
 import type { GameState } from './types'
 import { createGame, type NewGameOptions } from './newGame'
@@ -22,7 +23,10 @@ export function endTurn(s: GameState, cfg: GameConfig): GameState {
   let n = applyLegalDeadlines(s, cfg, rules)
   n = settleMonth(n, cfg, rules)
   n = stepCompetitors(n, cfg)
+  const sold = forcedSales(n, cfg)
+  n = sold.state
   const status = checkStatus(n, cfg)
   if (status.kind !== 'playing') return { ...n, status, tasks: [], capacityLeft: 0 }
-  return startMonth({ ...n, turn: n.turn + 1 }, cfg)
+  const next = startMonth({ ...n, turn: n.turn + 1 }, cfg)
+  return sold.events.length ? { ...next, monthEvents: [...sold.events, ...next.monthEvents] } : next
 }

@@ -136,7 +136,7 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
   const branch = makeBranch('b1', 'Cửa hàng 1', { industry: o.industry, segment, priceLevel: 1 }, o.startRegion ?? cfg.startRegion, 0, cfg, true)
   const cash = ind.startingCash - ind.setupCost - branch.deposit - branch.menu.reduce((a, m) => a + m.stockValue, 0)
   return {
-    version: 3,
+    version: 4,
     seed: o.seed,
     rngState: rng.state(),
     nextId: 2,
@@ -177,6 +177,9 @@ export function createGame(o: NewGameOptions, cfg: GameConfig): GameState {
     delegation: { accounting: false, operations: false },
     adsBudget: 0,
     loyalty: false,
+    assets: [],
+    assetPrices: { property: 1, land: 1, gold: 1 },
+    assetPriceHistory: [{ turn: 0, prices: { property: 1, land: 1, gold: 1 } }],
     competitors,
     decisions: [],
     history: [],

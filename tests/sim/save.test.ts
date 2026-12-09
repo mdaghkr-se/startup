@@ -55,7 +55,7 @@ describe('save format', () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     const b = r.state.branches[0]
-    expect(r.state.version).toBe(3)
+    expect(r.state.version).toBe(4)
     expect(r.state.segment).toBe('mid')
     expect(b.menu.map(m => m.productId)).toEqual(cfg.defaultMenu.restaurant)
     // 54.000 / 45.000 = 1,2 lần giá tham chiếu cũ.
